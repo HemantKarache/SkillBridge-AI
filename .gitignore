@@ -1,0 +1,30 @@
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Java and Maven
+target/
+*.class
+
+# React and Node.js
+node_modules/
+dist/
+coverage/
+
+# Environment and credentials
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+application-local.yaml
+*.pem
+*.key
+
+# Logs
+*.log
+logs/
