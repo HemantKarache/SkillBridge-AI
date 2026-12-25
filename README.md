@@ -2,7 +2,7 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Interactive prototype and Spring Boot backend.** The browser demo uses sample data and runs independently of the API. The backend exposes `GET /api/health`. The React frontend, accounts and MySQL integration are planned.
+**Current stage · Prototype and database foundation.** The Spring Boot API responds at `GET /api/health`. Flyway creates four student tables in MySQL. The browser demo still uses sample data. Registration, profile APIs and the React frontend are planned.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -16,22 +16,25 @@ Download the [standalone HTML file](docs/design/SkillBridge-AI-UI-Prototype.html
 
 Coverage measures overlap with confirmed required skills. Preferred skills appear separately. The percentage says nothing about proficiency or hiring odds.
 
-## Run the backend locally
+## Build and test
 
-Use JDK 21. The included Maven Wrapper downloads Maven and the project dependencies on the first run. You can run this version without a database or credentials.
+Use JDK 21 and a running Docker engine. Testcontainers starts a disposable MySQL 8.4 instance for the database tests. You can run the suite without setting up a development database or providing passwords. If you use Colima on macOS, [configure your terminal](docs/SkillBridge-AI-Backend-Setup.md#colima-on-macos) first.
 
-From the repository root, check the Java version, run the tests and build the executable JAR, then start the server.
+From the repository root, run the following commands. The Maven Wrapper downloads Maven and dependencies on first use.
 
 ```sh
 cd backend
 ./mvnw -v
 ./mvnw -ntp clean verify
-./mvnw -ntp spring-boot:run
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The tests check that the Spring application context loads and that the health endpoint returns HTTP 200 with the expected JSON fields.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [test guide](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) describes the 23 tests in this version, including a rollback check that verifies a failed profile insert leaves no account behind.
 
-Leave the server running. In a second terminal, run the following command or open [the health endpoint](http://localhost:8080/api/health) in a browser.
+## Run the backend locally
+
+The `dev` profile expects MySQL 8.4 at `127.0.0.1:3307`. Follow the [local setup guide](docs/SkillBridge-AI-Backend-Setup.md#run-the-development-api) to configure separate application and migration accounts and start the server.
+
+In a second terminal, check [the health endpoint](http://localhost:8080/api/health).
 
 ```sh
 curl -i http://localhost:8080/api/health
@@ -57,7 +60,7 @@ The first release will use a reviewed skill catalogue and scheduling rules that 
 
 ## Technical design
 
-The planned React 19 and Tailwind CSS frontend will call a Java 21 Spring Boot API. The backend will group features into modules within one application. Spring Data JPA and Hibernate will store confirmed changes in MySQL 8.4. When a student approves a new deadline and schedule, the backend will save both in one transaction.
+The backend uses Java 21, Spring Boot, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The design documents also cover future features, including the React 19 frontend, skill matching and scheduling.
 
 | Design question | Read more |
 | --- | --- |
