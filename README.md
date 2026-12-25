@@ -2,7 +2,7 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Prototype and database foundation.** The Spring Boot API responds at `GET /api/health`. Flyway creates four student tables in MySQL. The browser demo still uses sample data. Registration, profile APIs and the React frontend are planned.
+**Current stage · Prototype and account persistence.** The Spring Boot backend can save accounts in MySQL and look them up by student ID or email through [Spring Data JPA](docs/SkillBridge-AI-Backend-Setup.md#account-persistence). The API currently exposes `GET /api/health`. Registration, sign-in, profile APIs and the React frontend are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -28,7 +28,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [test guide](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) describes the 23 tests in this version, including a rollback check that verifies a failed profile insert leaves no account behind.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [30 automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, schema migration, data integrity and account persistence. They include checks for duplicate emails and transaction rollback.
 
 ## Run the backend locally
 
