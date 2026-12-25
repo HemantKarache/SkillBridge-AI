@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-The database integration build passed all 23 tests locally with zero failures, errors or skips.
+The local `clean verify` run passed all 30 tests with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -46,10 +46,40 @@ The database integration build passed all 23 tests locally with zero failures, e
 | `HealthControllerTest` | 1 | MockMvc receives HTTP 200 and the expected JSON from `GET /api/health`. |
 | `DatabaseIntegrationTest` | 1 | Flyway records a successful V1 migration and all four student tables exist. |
 | `DatabaseConstraintTest` | 20 | MySQL enforces keys, relationships, field checks and revision rules. The suite checks study limits and transaction rollback. |
+| [AccountMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountMappingTest.java) | 1 | The account keeps its generated ID, normalised email and creation time after Hibernate reloads it. A direct SQL query checks the stored hash field. |
+| [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
-The constraint tests exercise SQL directly through Spring JDBC. Registration and profile endpoints are still planned. Development account permissions need a separate check because the container uses its own credentials.
+The container uses its own credentials. [Verify development account permissions](#verify-the-setup) separately.
+
+## Account persistence
+
+The [Account entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/Account.java) maps to the existing `accounts` table from Flyway V1. MySQL generates `student_id`. The constructor records `created_at` in UTC to microsecond precision and expects an already encoded password hash. Tests use placeholder strings. Password encoding, registration and sign-in are still pending.
+
+### Choosing a lookup method
+
+The [AccountRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountRepository.java) interface extends `JpaRepository<Account, Long>`. Choose the method according to the input you have.
+
+| Input | Find the account | Check whether it exists |
+| --- | --- | --- |
+| Generated student ID | `findById(id)` | `existsById(id)` |
+| Email entered by a user | `findByEmail(email)` | `existsByEmail(email)` |
+| Already normalised email key | `findByEmailKey(key)` | `existsByEmailKey(key)` |
+
+The email helpers call `Account.normalizeEmail` before delegating to the key queries. For example, an account created with `Learner@Example.TEST` can be found with `findByEmail(" LEARNER@example.test ")`. Both inputs produce the key `learner@example.test`. A missing account gives `Optional.empty()` for a lookup and `false` for an existence check.
+
+### Run the seven account tests
+
+From `backend/`, use the same JDK and Docker settings as the [full suite](#run-the-tests). The [Surefire test filter](https://maven.apache.org/surefire/maven-surefire-plugin/examples/single-test.html) selects the two account test classes.
+
+```sh
+./mvnw -ntp '-Dtest=AccountMappingTest,AccountRepositoryTest' test
+```
+
+**Why MySQL error 1062 can appear in a passing run.** The duplicate test deliberately saves a second account with the same normalised email. MySQL enforces `uq_account_email`, and the test checks for error 1062. Verify that all six repository tests pass before treating this warning as expected.
+
+Two requests can both see that an email is available before either inserts a row. The unique constraint protects the final write. This test covers sequential inserts. Concurrent registration still needs a separate test.
 
 ## Run the development API
 
