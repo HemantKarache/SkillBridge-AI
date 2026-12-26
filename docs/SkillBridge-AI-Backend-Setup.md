@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 36 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 54 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -50,6 +50,9 @@ Expect 36 tests in a full `clean verify` run, with zero failures, errors or skip
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
+| [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
+| [ProfileSkillIdTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillIdTest.java) | 3 | Compare composite keys, check hash-based set membership and require an assigned student ID. |
+| [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -97,6 +100,43 @@ From `backend/`, use the [same Docker and JDK settings](#run-the-tests) as the f
 
 ```sh
 ./mvnw -ntp '-Dtest=ProfileMappingTest,ProfileRepositoryTest' test
+```
+
+## Profile skills
+
+Each [ProfileSkill](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileSkill.java) belongs to one saved profile. Its [composite ID](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillId.java) combines the profile's student ID and a skill key. Two students can both list Java. Each can have only one row with the key `java`. Flyway V1 already defines this primary key and the foreign key to `profiles`.
+
+[SkillName](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/SkillName.java) trims outer whitespace, keeps the entered spelling and lowercases the matching key with `Locale.ROOT`. It resolves the seven full-name aliases in the prototype. Unknown names retain their full lowercased spelling. The limits are 160 Unicode code points for the entered name and 200 for the final key.
+
+| Input | Stored spelling | Matching key |
+| --- | --- | --- |
+| ` React.js ` | `React.js` | `react` |
+| `JS` | `JS` | `javascript` |
+| `Java` | `Java` | `java` |
+| `C++` | `C++` | `c++` |
+
+Use [ProfileSkillRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillRepository.java) with the student's ID. For example, given a repository named `skills` and a `Long studentId`, these calls look up an alias and list the student's skills in key order.
+
+```java
+var id = ProfileSkillId.forName(studentId, "React.js");
+var match = skills.findById(id);
+var allSkills = skills.findAllByStudentId(studentId);
+```
+
+A new entity already has its composite ID. `Persistable.isNew()` tells Spring Data to insert it. A second insert with the same key will fail instead of overwriting the existing spelling. The duplicate test deliberately triggers MySQL error 1062. The future profile editing service will combine equivalent inputs before saving, check ownership and advance the [revision counters](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) in one transaction.
+
+### Run the skill tests
+
+From `backend/` with Java 21, run the 14 unit cases without Docker.
+
+```sh
+./mvnw -ntp '-Dtest=SkillNameTest,ProfileSkillIdTest' test
+```
+
+With the [Docker setup](#run-the-tests) active, run the four MySQL cases.
+
+```sh
+./mvnw -ntp -Dtest=ProfileSkillRepositoryTest test
 ```
 
 ## Run the development API
