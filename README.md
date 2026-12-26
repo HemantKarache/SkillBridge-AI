@@ -2,9 +2,9 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Student registration.** The [backend service](docs/SkillBridge-AI-Backend-Setup.md#student-registration) creates an account and an empty profile in one transaction. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
+**Current stage · Student registration API.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
 
-The only HTTP endpoint is `GET /api/health`. The registration, sign-in and editing endpoints are planned, along with the React frontend. The browser demo uses sample data.
+Use `GET /api/health` to check the server. Registration does not sign the student in. Session management, editing endpoints and the React frontend are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -30,7 +30,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
 
 ## Run the backend locally
 
