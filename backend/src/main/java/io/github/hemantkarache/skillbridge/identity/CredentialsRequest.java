@@ -4,15 +4,15 @@ import java.util.Map;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 
-/** Only the two client-supplied strings belong in a registration request. */
-public final class RegistrationRequest {
+/** Registration and login both accept only email and password strings. */
+public final class CredentialsRequest {
 
 	private final String email;
 	private final String password;
 
 	// Check JSON types before Jackson can coerce a numeric password into a string.
 	@JsonCreator(mode = JsonCreator.Mode.DELEGATING)
-	public RegistrationRequest(Map<String, Object> fields) {
+	public CredentialsRequest(Map<String, Object> fields) {
 		if (fields == null || fields.size() != 2
 				|| !(fields.get("email") instanceof String address)
 				|| !(fields.get("password") instanceof String secret)) {
@@ -32,6 +32,6 @@ public final class RegistrationRequest {
 
 	@Override
 	public String toString() {
-		return "RegistrationRequest[redacted]";
+		return "CredentialsRequest[redacted]";
 	}
 }

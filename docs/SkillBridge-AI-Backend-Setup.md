@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 120 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 136 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -54,6 +54,8 @@ Expect 120 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ApiSecurityTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityTest.java) | 7 | Check anonymous token retrieval, missing and invalid headers, parameter rejection, route restrictions and JSON errors. |
 | [AccountControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/AccountControllerTest.java) | 11 | Check the JSON contract, errors, media types, input types, redaction and rejection of client-supplied IDs. |
 | [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 6 | Exercise the security filters, controller and service against MySQL. Check registration, password matching, duplicates, input validation and rejection of missing or cross-session tokens. |
+| [SessionControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/SessionControllerTest.java) | 11 | Verify CSRF checks, JSON input, sign-in, session restoration, credential erasure and generic errors with a mock account repository. |
+| [SessionApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/SessionApiTest.java) | 5 | Send HTTP requests to the embedded server. Check cookie rotation, failed login, logout, stale tokens and isolation between two students using MySQL. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -94,7 +96,7 @@ From `backend/`, use the same JDK and Docker settings as the [full suite](#run-t
 
 ## Student registration
 
-[StudentRegistrationService](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentRegistrationService.java) accepts an email and a password. On success, `register` returns the generated student ID. The [registration API](#registration-api) returns this ID. Signing in is a separate, planned operation.
+[StudentRegistrationService](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentRegistrationService.java) accepts an email and a password. On success, `register` returns the generated student ID. The [registration API](#registration-api) returns this ID. [Signing in](#student-sessions) is a separate operation.
 
 1. [RegistrationRules](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRules.java) uses the same email key as the account repository. For example, ` Student+Lab@Example.TEST ` becomes `student+lab@example.test`. This version accepts unquoted ASCII addresses with a dotted domain, up to 64 characters before the `@` and 254 overall. Syntax checks cannot verify mailbox ownership.
 2. A nonblank password must contain 15 to 128 Unicode code points. Leading and trailing spaces count. The service preserves case and spaces and rejects malformed Unicode. The minimum follows [NIST guidance for a password used alone](https://pages.nist.gov/800-63-4/sp800-63b.html). The upper bound is a project choice.
@@ -118,21 +120,24 @@ The service tests inspect committed data in `skillbridge_test` outside a test tr
 
 ## Browser security
 
-The [security configuration](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityConfiguration.java) admits three public requests. A public route can still require a cross-site request forgery (CSRF) token.
+The [security configuration](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityConfiguration.java) defines the following routes. A public route can still require a cross-site request forgery (CSRF) token.
 
 | Request | Expected behaviour |
 | --- | --- |
 | `GET /api/health` | Return HTTP 200 without starting a session. |
-| `GET /api/csrf` | Start or reuse an anonymous session and return the header name and masked token with `Cache-Control: no-store`. |
+| `GET /api/csrf` | Start a session or reuse the current one and return the header name and masked token with `Cache-Control: no-store`. |
 | `POST /api/accounts` | Check the token against the session before validating the registration JSON. |
+| `POST /api/session` | Check the token and verify the email and password. |
+| `GET /api/session` | Return the signed-in student's ID or HTTP 401. |
+| `DELETE /api/session` | Check the token, invalidate the session and expire the cookie. |
 
-The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route. Sign-in, session restoration and logout are planned.
+The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
 
 ### Register from the browser
 
 1. Request [the token](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/CsrfController.java) from the same origin as the API. The browser stores the session cookie. The JSON contains `headerName` and `token`. Keep this response in memory and out of URLs and logs.
 2. Send the registration JSON with the returned header name and value. Use the same browser session for both requests. A [header check](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/HeaderCsrfTokenHandler.java) prevents a URL or form parameter from replacing the header. Spring Security handles masking and validation.
-3. If the session expires, fetch a new token and let the student resubmit. Once login and logout are available, [refresh the token](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) after either operation.
+3. If the session expires, fetch a new token and let the student resubmit. [Refresh the token](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) after each successful login or logout.
 
 This example runs in a page served by the backend's origin. It accepts values from a registration form. The separate HTML prototype uses sample data.
 
@@ -155,7 +160,7 @@ The [default settings](../backend/src/main/resources/application.properties) req
 
 ## Registration API
 
-Follow the [two-request flow](#register-from-the-browser). Send `POST /api/accounts` with the session cookie, `X-CSRF-TOKEN` and `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountController.java) passes both strings to the registration service. The [request object](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRequest.java) rejects extra fields such as `studentId`. The server assigns the ID. Registration leaves the existing session anonymous.
+Follow the [two-request flow](#register-from-the-browser). Send `POST /api/accounts` with the session cookie, `X-CSRF-TOKEN` and `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountController.java) passes both strings to the registration service. The [request object](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/CredentialsRequest.java) rejects extra fields such as `studentId`. The server assigns the ID. Registration leaves the current sign-in state unchanged.
 
 ### Example request and response
 
@@ -197,6 +202,40 @@ From `backend/`, the first command runs 19 web tests covering registration, secu
 ```sh
 ./mvnw -ntp '-Dtest=ApiSecurityTest,AccountControllerTest,HealthControllerTest' test
 ./mvnw -ntp -Dtest=AccountRegistrationApiTest test
+```
+
+## Student sessions
+
+Use the same origin for every request. Let the browser manage the HttpOnly `JSESSIONID` cookie. Keep the CSRF token in memory and send it in `X-CSRF-TOKEN` on POST and DELETE. Keep passwords, cookies and tokens out of logs, `localStorage` and `sessionStorage`.
+
+1. **Sign in.** Fetch `GET /api/csrf`, then send `POST /api/session` with the header, cookie and the same JSON fields as [registration](#registration-api). Send the password exactly as entered, including spaces. A successful response is HTTP 200 with only the student ID, for example `{"studentId":42}`. The server changes the session ID and clears the old CSRF token. Fetch `GET /api/csrf` again before the next write.
+2. **Restore after a reload.** Call `GET /api/session` with the cookie. HTTP 200 gives the same student ID. HTTP 401 means the browser should show the sign-in form. The server keeps sessions in memory with a 30-minute idle timeout. Restarting the server ends the sessions. Accounts and profiles remain in MySQL.
+3. **Sign out.** Send `DELETE /api/session` with the current cookie and CSRF header. Spring Security returns HTTP 204 with no body and expires the cookie. An anonymous session with a valid token can also sign out. Clear the displayed student data and fetch a fresh token before another registration or login.
+
+The [login controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/SessionController.java) passes the normalised email key and exact password to the [authentication provider](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentAuthenticationConfiguration.java). It checks the existing Argon2id hash. Spring Security erases the credentials before the controller saves the [security context](https://docs.spring.io/spring-security/reference/servlet/authentication/session-management.html). Private endpoints should use the [authenticated student ID](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentPrincipal.java). A student ID supplied by a client cannot establish identity.
+
+### Session errors
+
+| HTTP | Code | Client action |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | Send a JSON object with exactly two string fields, `email` and `password`. |
+| 401 | `INVALID_CREDENTIALS` | Ask the student to check both fields. Unknown addresses and wrong passwords receive the same response. |
+| 401 | `AUTHENTICATION_REQUIRED` | Show the sign-in form. |
+| 403 | `INVALID_CSRF_TOKEN` | Fetch a fresh token for this browser session. Let the student retry. |
+| 409 | `ALREADY_SIGNED_IN` | Sign out before logging into another account. |
+| 503 | `AUTHENTICATION_UNAVAILABLE` | Try again later. |
+
+The 401 responses use the project-specific `WWW-Authenticate: Session realm="SkillBridge"` challenge. The browser sends the cookie automatically. Session responses use `Cache-Control: no-store`. Use `Content-Type: application/json` for sign-in and accept JSON responses.
+
+**Local development only.** The API has no login rate limit yet. Before public access, add abuse controls and review the [registration disclosure risks](#registration-api).
+
+### Run the session tests
+
+From `backend/`, run the controller tests without Docker. The second command needs the [Docker setup](#run-the-tests). It starts a server on a random loopback port and a separate disposable MySQL container. The test closes this context after the class finishes. No development server or real student credentials are needed.
+
+```sh
+./mvnw -ntp -Dtest=SessionControllerTest test
+./mvnw -ntp -Dtest=SessionApiTest test
 ```
 
 ## Profile persistence

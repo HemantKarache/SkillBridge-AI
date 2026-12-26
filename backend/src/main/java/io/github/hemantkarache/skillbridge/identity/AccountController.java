@@ -21,7 +21,7 @@ public class AccountController {
 
 	@PostMapping(path = "/api/accounts", consumes = MediaType.APPLICATION_JSON_VALUE,
 			produces = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<AccountCreated> register(@RequestBody RegistrationRequest request) {
+	public ResponseEntity<AccountCreated> register(@RequestBody CredentialsRequest request) {
 		long id = registration.register(request.email(), request.password());
 		return ResponseEntity.status(HttpStatus.CREATED)
 				.cacheControl(CacheControl.noStore())

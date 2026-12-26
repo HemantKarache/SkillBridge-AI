@@ -2,9 +2,9 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · CSRF protection for student registration.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
+**Current stage · Student registration and sign-in.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
 
-Call [`GET /api/csrf`](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before registration. Send the token in the `X-CSRF-TOKEN` header with the same session cookie. Registration leaves the student signed out. Login, logout, editing endpoints and the React frontend are planned. The browser demo uses sample data.
+Registration and sign-in are separate. Use [`/api/session`](docs/SkillBridge-AI-Backend-Setup.md#student-sessions) to sign in, check who is signed in after a page reload, or sign out. Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. The React frontend and editing endpoints are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -20,7 +20,7 @@ Coverage measures overlap with confirmed required skills. Preferred skills appea
 
 ## Build and test
 
-Use JDK 21 and a running Docker engine. Testcontainers starts a disposable MySQL 8.4 instance for the database tests. You can run the suite without setting up a development database or providing passwords. If you use Colima on macOS, [configure your terminal](docs/SkillBridge-AI-Backend-Setup.md#colima-on-macos) first.
+Use JDK 21 and a running Docker engine. The database tests use disposable MySQL 8.4 containers. You can run the suite without setting up a development database or providing passwords. If you use Colima on macOS, [configure your terminal](docs/SkillBridge-AI-Backend-Setup.md#colima-on-macos) first.
 
 From the repository root, run the following commands. The Maven Wrapper downloads Maven and dependencies on first use.
 
@@ -30,7 +30,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check session ID rotation, logout, CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
 
 ## Run the backend locally
 

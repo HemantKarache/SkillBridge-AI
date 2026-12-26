@@ -121,8 +121,8 @@ class AccountControllerTest {
 
 	@Test
 	void requestStringRepresentationRedactsBothFields() {
-		var request = new RegistrationRequest(Map.of("email", EMAIL, "password", SAMPLE));
-		assertEquals("RegistrationRequest[redacted]", request.toString());
+		var request = new CredentialsRequest(Map.of("email", EMAIL, "password", SAMPLE));
+		assertEquals("CredentialsRequest[redacted]", request.toString());
 	}
 
 	private void expectInvalidRequest(String body) throws Exception {
