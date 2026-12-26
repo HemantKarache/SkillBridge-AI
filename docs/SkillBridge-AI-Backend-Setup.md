@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 96 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 111 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -51,6 +51,8 @@ Expect 96 tests in a full `clean verify` run, with zero failures, errors or skip
 | [PasswordConfigurationTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/PasswordConfigurationTest.java) | 3 | Check the Argon2id settings, column capacity, exact matching and independently salted encodings. |
 | [RegistrationRulesTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/RegistrationRulesTest.java) | 14 | Check email format and length, password boundaries, blank input and malformed Unicode. |
 | [StudentRegistrationServiceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudentRegistrationServiceTest.java) | 5 | Check committed rows, exact password matching, invalid input, duplicate protection, rollback and two competing requests. |
+| [AccountControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/AccountControllerTest.java) | 11 | Check the JSON contract, errors, media types, input types, redaction and rejection of client-supplied IDs. |
+| [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 4 | Run requests through Spring MVC and the real service. Check committed rows, password matching, duplicate handling and invalid inputs in MySQL. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -91,7 +93,7 @@ From `backend/`, use the same JDK and Docker settings as the [full suite](#run-t
 
 ## Student registration
 
-[StudentRegistrationService](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentRegistrationService.java) accepts an email and a password. On success, `register` returns the generated student ID. There is no registration endpoint or sign-in session yet.
+[StudentRegistrationService](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentRegistrationService.java) accepts an email and a password. On success, `register` returns the generated student ID. The [registration API](#registration-api) returns this ID. Signing in is a separate, planned operation.
 
 1. [RegistrationRules](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRules.java) uses the same email key as the account repository. For example, ` Student+Lab@Example.TEST ` becomes `student+lab@example.test`. This version accepts unquoted ASCII addresses with a dotted domain, up to 64 characters before the `@` and 254 overall. Syntax checks cannot verify mailbox ownership.
 2. A nonblank password must contain 15 to 128 Unicode code points. Leading and trailing spaces count. The service preserves case and spaces and rejects malformed Unicode. The minimum follows [NIST guidance for a password used alone](https://pages.nist.gov/800-63-4/sp800-63b.html). The upper bound is a project choice.
@@ -112,6 +114,51 @@ From `backend/`, the first command runs 17 password and validation tests without
 ```
 
 The service tests inspect committed data in `skillbridge_test` outside a test transaction. One test deliberately violates `ck_profiles_revs` after observing the inserted account. It then checks that the account has disappeared. Another starts two requests for one email and checks that one account and one profile remain with the hash of the winning password. The tests clean up their own rows.
+
+## Registration API
+
+Send `POST /api/accounts` with `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountController.java) passes both strings to the registration service. The [request object](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRequest.java) rejects extra fields such as `studentId`. The server assigns the ID. Registration does not start a session.
+
+### Example request and response
+
+This example uses fictional data. Sending it to a running development server creates persistent rows. Use the automated tests below to try registration in a temporary database.
+
+```json
+{
+  "email": " Learner@Example.TEST ",
+  "password": "Fictional sample phrase for a local test"
+}
+```
+
+On success, the service stores `learner@example.test` and a salted password hash. The profile uses the same generated ID. An example HTTP 201 response follows.
+
+```json
+{"studentId":42}
+```
+
+### Handling failures
+
+The client can choose a helpful message using the error code. For example, `{"code":"INVALID_PASSWORD"}` tells the form to highlight the password field. The controller keeps submitted values and exception details out of these responses.
+
+| HTTP status | Code or cause | What to do |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | Send a JSON object with only `email` and `password`, both strings. |
+| 400 | `INVALID_EMAIL` | Check the [email rules](#student-registration). |
+| 400 | `INVALID_PASSWORD` | Supply a nonblank password of 15 to 128 Unicode code points. |
+| 409 | `REGISTRATION_CONFLICT` | The normalised address is already registered. The original account stays unchanged. |
+| 415 | Unsupported request format | Set `Content-Type` to `application/json`. |
+| 406 | Unsupported response format | Allow `application/json` in the `Accept` header. |
+
+**Local development only.** A different response for duplicates can reveal which email addresses have accounts. MySQL duplicate warnings can also include the email. Use fictional addresses locally. Before public deployment, review [OWASP guidance on registration responses](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses), address logging and abuse controls, and implement the [planned browser protections](SkillBridge-AI-System-Architecture.md#7-privacy-and-recovery).
+
+### Run the API tests
+
+From `backend/`, the first command runs 11 controller tests with a mock registration service. The second runs four tests against the temporary MySQL database with the [Docker setup](#run-the-tests) active. Neither requires a running development server.
+
+```sh
+./mvnw -ntp -Dtest=AccountControllerTest test
+./mvnw -ntp -Dtest=AccountRegistrationApiTest test
+```
 
 ## Profile persistence
 
