@@ -2,7 +2,9 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Account and profile persistence.** The Spring Boot backend can save [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence) and [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence) in MySQL. Both use the same student ID. Accounts can also be found by email. The API currently exposes `GET /api/health`. Registration, sign-in, profile APIs and the React frontend are planned. The browser demo uses sample data.
+**Current stage · Account, profile and skill persistence.** The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence) and [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) in MySQL. For example, a student can enter `React.js` and the repository can find that record using `React`.
+
+The API currently exposes `GET /api/health`. Registration, sign-in, profile editing and the React frontend are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -28,7 +30,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and account and profile persistence. They check duplicate emails, transaction rollback and profile lookups for different students.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check duplicate emails, transaction rollback, skill aliases and separate skill lists for different students.
 
 ## Run the backend locally
 
