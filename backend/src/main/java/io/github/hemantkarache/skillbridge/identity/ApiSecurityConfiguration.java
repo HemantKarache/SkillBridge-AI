@@ -31,6 +31,7 @@ import org.springframework.security.web.csrf.CsrfTokenRepository;
 import org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository;
 import org.springframework.security.web.savedrequest.NullRequestCache;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import tools.jackson.databind.json.JsonMapper;
 
 @Configuration(proxyBeanMethods = false)
@@ -60,7 +61,10 @@ public class ApiSecurityConfiguration {
 	SecurityFilterChain apiSecurity(HttpSecurity http, JsonMapper json, SecurityContextRepository contexts,
 			CsrfTokenRepository tokens) throws Exception {
 		var paths = PathPatternRequestMatcher.withDefaults();
-		var readSession = paths.matcher(HttpMethod.GET, SessionController.PATH);
+		var privateRoutes = new OrRequestMatcher(
+				paths.matcher(HttpMethod.GET, SessionController.PATH),
+				paths.matcher(HttpMethod.GET, "/api/me/profile"),
+				paths.matcher(HttpMethod.PUT, "/api/me/profile"));
 		http
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)
@@ -81,11 +85,11 @@ public class ApiSecurityConfiguration {
 						.dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
 						.requestMatchers(HttpMethod.GET, "/api/health", "/api/csrf").permitAll()
 						.requestMatchers(HttpMethod.POST, "/api/accounts", SessionController.PATH).permitAll()
-						.requestMatchers(readSession).authenticated()
+						.requestMatchers(privateRoutes).authenticated()
 						.anyRequest().denyAll())
 				.exceptionHandling(errors -> errors
 						.authenticationEntryPoint((request, response, failure) -> {
-							if (readSession.matches(request)) {
+							if (privateRoutes.matches(request)) {
 								response.setHeader(HttpHeaders.WWW_AUTHENTICATE, SessionController.CHALLENGE);
 								writeError(json, response, HttpStatus.UNAUTHORIZED, "AUTHENTICATION_REQUIRED");
 							} else {

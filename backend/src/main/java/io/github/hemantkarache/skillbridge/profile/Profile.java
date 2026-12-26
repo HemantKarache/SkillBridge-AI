@@ -1,5 +1,7 @@
 package io.github.hemantkarache.skillbridge.profile;
 
+import java.util.Objects;
+
 import io.github.hemantkarache.skillbridge.identity.Account;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,6 +44,16 @@ public class Profile {
 			throw new IllegalArgumentException("Account is required");
 		}
 		this.account = account;
+	}
+
+	void applyChanges(String summary, boolean keysChanged, boolean spellingChanged) {
+		if (keysChanged || spellingChanged || !Objects.equals(education, summary)) {
+			education = summary;
+			profileRev++;
+			if (keysChanged) {
+				skillRev++;
+			}
+		}
 	}
 
 	public Long getStudentId() {

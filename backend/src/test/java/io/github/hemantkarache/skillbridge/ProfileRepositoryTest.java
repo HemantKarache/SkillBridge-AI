@@ -74,7 +74,7 @@ class ProfileRepositoryTest {
 	void findsTheCorrectEducationForEachStudentId() {
 		Long firstId = saveAccount("first@example.test").getStudentId();
 		Long secondId = saveAccount("second@example.test").getStudentId();
-		// Seed distinct summaries directly because profile editing is still pending.
+		// Seed distinct summaries directly to test repository lookups in isolation.
 		jdbc.update("""
 				INSERT INTO profiles (student_id, education, profile_rev, skill_rev)
 				VALUES (?, ?, 1, 0), (?, ?, 1, 0)
