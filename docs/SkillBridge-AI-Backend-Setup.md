@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-The local `clean verify` run passed all 30 tests with zero failures, errors or skips.
+Expect 36 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -48,6 +48,8 @@ The local `clean verify` run passed all 30 tests with zero failures, errors or s
 | `DatabaseConstraintTest` | 20 | MySQL enforces keys, relationships, field checks and revision rules. The suite checks study limits and transaction rollback. |
 | [AccountMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountMappingTest.java) | 1 | The account keeps its generated ID, normalised email and creation time after Hibernate reloads it. A direct SQL query checks the stored hash field. |
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
+| [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
+| [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -80,6 +82,22 @@ From `backend/`, use the same JDK and Docker settings as the [full suite](#run-t
 **Why MySQL error 1062 can appear in a passing run.** The duplicate test deliberately saves a second account with the same normalised email. MySQL enforces `uq_account_email`, and the test checks for error 1062. Verify that all six repository tests pass before treating this warning as expected.
 
 Two requests can both see that an email is available before either inserts a row. The unique constraint protects the final write. This test covers sequential inserts. Concurrent registration still needs a separate test.
+
+## Profile persistence
+
+The [Profile entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/Profile.java) maps to the existing `profiles` table. Flyway V1 defines `profiles.student_id` as both the primary key and a foreign key to `accounts.student_id`. Each account can have at most one profile. The required `@OneToOne` association uses `@MapsId` so Hibernate takes the ID from the associated account.
+
+To create an empty profile, save the account first, then call `profiles.save(new Profile(account))` in the same transaction. The new profile starts with `education` set to `null` and both revision counters at zero. Registration and profile editing are planned. The [database design](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) explains when edits should advance each counter.
+
+[ProfileRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileRepository.java) inherits `findById(studentId)` and `existsById(studentId)` from Spring Data. If the account exists but its profile is missing, these return `Optional.empty()` and `false`. The two-student test checks that each ID retrieves the correct row. Future private API endpoints must take the student ID from the authenticated session.
+
+### Run the six profile tests
+
+From `backend/`, use the [same Docker and JDK settings](#run-the-tests) as the full suite.
+
+```sh
+./mvnw -ntp '-Dtest=ProfileMappingTest,ProfileRepositoryTest' test
+```
 
 ## Run the development API
 
