@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 54 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 74 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -53,6 +53,8 @@ Expect 54 tests in a full `clean verify` run, with zero failures, errors or skip
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
 | [ProfileSkillIdTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillIdTest.java) | 3 | Compare composite keys, check hash-based set membership and require an assigned student ID. |
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
+| [StudyGoalTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalTest.java) | 15 | Check role length, local dates, zones, daily limits and revision changes. |
+| [StudyGoalRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalRepositoryTest.java) | 5 | Reload a goal, handle a missing goal, keep students' edits separate, reject invalid changes and renew an expired goal. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -137,6 +139,34 @@ With the [Docker setup](#run-the-tests) active, run the four MySQL cases.
 
 ```sh
 ./mvnw -ntp -Dtest=ProfileSkillRepositoryTest test
+```
+
+## Study goals
+
+[StudyGoal](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoal.java) belongs to the `planning` package. Flyway V1 makes `study_goals.student_id` both the primary key and a foreign key to `accounts`. An account can have zero or one goal. [StudyGoalRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalRepository.java) returns `Optional.empty()` from `findById(studentId)` until the student sets a goal.
+
+Use `StudyGoal.create` for a first goal. For example, given a saved `account`, a `Clock clock` and a repository named `goals`, this creates a goal in a transaction with a week of study days, including today.
+
+```java
+String zone = "Asia/Kolkata";
+LocalDate today = LocalDate.now(clock.withZone(ZoneId.of(zone)));
+StudyGoal goal = StudyGoal.create(account, "Java Developer", today.plusDays(6), 120, zone, clock);
+goals.save(goal);
+```
+
+- The target role must contain text and fit within 160 Unicode code points after trimming. The daily budget is 1 to 1,440 whole minutes.
+- The clock supplies the instant. The student's chosen time zone determines today's date. At 18:30 UTC on 31 May it is already 1 June in Kolkata, so a new deadline of 31 May is too early there. An expired goal stays readable.
+- A goal starts at revision 1. Call `revise` once with all proposed values on the loaded goal. Changing several fields together advances the revision once. A valid unchanged proposal leaves it alone. An invalid edit leaves every saved value intact.
+
+The [future goal service](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) must lock the signed-in student's account and compare the submitted revision before applying changes. The revision counter alone cannot prevent concurrent edits. Goal endpoints and schedule previews are still pending.
+
+### Run the study goal tests
+
+From `backend/`, run the 15 unit cases with Java 21. The second command runs the five MySQL cases with the [Docker setup](#run-the-tests) active.
+
+```sh
+./mvnw -ntp -Dtest=StudyGoalTest test
+./mvnw -ntp -Dtest=StudyGoalRepositoryTest test
 ```
 
 ## Run the development API
