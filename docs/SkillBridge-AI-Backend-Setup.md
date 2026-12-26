@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 74 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 96 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -48,6 +48,9 @@ Expect 74 tests in a full `clean verify` run, with zero failures, errors or skip
 | `DatabaseConstraintTest` | 20 | MySQL enforces keys, relationships, field checks and revision rules. The suite checks study limits and transaction rollback. |
 | [AccountMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountMappingTest.java) | 1 | The account keeps its generated ID, normalised email and creation time after Hibernate reloads it. A direct SQL query checks the stored hash field. |
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
+| [PasswordConfigurationTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/PasswordConfigurationTest.java) | 3 | Check the Argon2id settings, column capacity, exact matching and independently salted encodings. |
+| [RegistrationRulesTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/RegistrationRulesTest.java) | 14 | Check email format and length, password boundaries, blank input and malformed Unicode. |
+| [StudentRegistrationServiceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudentRegistrationServiceTest.java) | 5 | Check committed rows, exact password matching, invalid input, duplicate protection, rollback and two competing requests. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -62,7 +65,7 @@ The container uses its own credentials. [Verify development account permissions]
 
 ## Account persistence
 
-The [Account entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/Account.java) maps to the existing `accounts` table from Flyway V1. MySQL generates `student_id`. The constructor records `created_at` in UTC to microsecond precision and expects an already encoded password hash. Tests use placeholder strings. Password encoding, registration and sign-in are still pending.
+The [Account entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/Account.java) maps to the existing `accounts` table from Flyway V1. MySQL generates `student_id`. The constructor records `created_at` in UTC to microsecond precision and expects an already encoded password hash. Repository fixtures use placeholder strings. The [registration service](#student-registration) encodes real inputs before creating an account.
 
 ### Choosing a lookup method
 
@@ -86,13 +89,35 @@ From `backend/`, use the same JDK and Docker settings as the [full suite](#run-t
 
 **Why MySQL error 1062 can appear in a passing run.** The duplicate test deliberately saves a second account with the same normalised email. MySQL enforces `uq_account_email`, and the test checks for error 1062. Verify that all six repository tests pass before treating this warning as expected.
 
-Two requests can both see that an email is available before either inserts a row. The unique constraint protects the final write. This test covers sequential inserts. Concurrent registration still needs a separate test.
+## Student registration
+
+[StudentRegistrationService](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentRegistrationService.java) accepts an email and a password. On success, `register` returns the generated student ID. There is no registration endpoint or sign-in session yet.
+
+1. [RegistrationRules](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRules.java) uses the same email key as the account repository. For example, ` Student+Lab@Example.TEST ` becomes `student+lab@example.test`. This version accepts unquoted ASCII addresses with a dotted domain, up to 64 characters before the `@` and 254 overall. Syntax checks cannot verify mailbox ownership.
+2. A nonblank password must contain 15 to 128 Unicode code points. Leading and trailing spaces count. The service preserves case and spaces and rejects malformed Unicode. The minimum follows [NIST guidance for a password used alone](https://pages.nist.gov/800-63-4/sp800-63b.html). The upper bound is a project choice.
+3. [PasswordConfiguration](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/PasswordConfiguration.java) supplies an Argon2id encoder. The service computes the salted hash before opening its transaction. Keep passwords and encoded values out of logs and API responses.
+4. Spring's [TransactionTemplate](https://docs.spring.io/spring-framework/reference/data-access/transaction/programmatic.html) groups both writes. The account insert supplies the ID. [ProfileService](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileService.java) creates the empty profile in that same transaction. If the profile insert fails, the account rolls back. Skills and goals are added later.
+
+### Duplicate registration
+
+Two requests can arrive together. MySQL enforces `uq_account_email` on the normalised email. The service translates MySQL error 1062 for that specific key into `DuplicateEmailException`. Other database errors propagate. A failed attempt leaves the original credentials and profile intact.
+
+### Run the registration tests
+
+From `backend/`, the first command runs 17 password and validation tests without Docker. The second uses the [Docker setup](#run-the-tests) to run five MySQL tests.
+
+```sh
+./mvnw -ntp '-Dtest=PasswordConfigurationTest,RegistrationRulesTest' test
+./mvnw -ntp -Dtest=StudentRegistrationServiceTest test
+```
+
+The service tests inspect committed data in `skillbridge_test` outside a test transaction. One test deliberately violates `ck_profiles_revs` after observing the inserted account. It then checks that the account has disappeared. Another starts two requests for one email and checks that one account and one profile remain with the hash of the winning password. The tests clean up their own rows.
 
 ## Profile persistence
 
 The [Profile entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/Profile.java) maps to the existing `profiles` table. Flyway V1 defines `profiles.student_id` as both the primary key and a foreign key to `accounts.student_id`. Each account can have at most one profile. The required `@OneToOne` association uses `@MapsId` so Hibernate takes the ID from the associated account.
 
-To create an empty profile, save the account first, then call `profiles.save(new Profile(account))` in the same transaction. The new profile starts with `education` set to `null` and both revision counters at zero. Registration and profile editing are planned. The [database design](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) explains when edits should advance each counter.
+To create an empty profile, save the account first, then call `profiles.save(new Profile(account))` in the same transaction. The new profile starts with `education` set to `null` and both revision counters at zero. Registration supplies this initial profile. Profile editing is planned. The [database design](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) explains when edits should advance each counter.
 
 [ProfileRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileRepository.java) inherits `findById(studentId)` and `existsById(studentId)` from Spring Data. If the account exists but its profile is missing, these return `Optional.empty()` and `false`. The two-student test checks that each ID retrieves the correct row. Future private API endpoints must take the student ID from the authenticated session.
 
