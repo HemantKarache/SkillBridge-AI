@@ -56,6 +56,11 @@ public class Account {
 		return key;
 	}
 
+	// Package access keeps the encoded password out of the public entity API.
+	String passwordHashForAuthentication() {
+		return passwordHash;
+	}
+
 	public Long getStudentId() {
 		return studentId;
 	}
