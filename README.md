@@ -2,9 +2,9 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Account, profile and skill persistence.** The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence) and [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) in MySQL. For example, a student can enter `React.js` and the repository can find that record using `React`.
+**Current stage · Student data persistence.** The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
 
-The API currently exposes `GET /api/health`. Registration, sign-in, profile editing and the React frontend are planned. The browser demo uses sample data.
+The API currently exposes `GET /api/health`. Registration, sign-in, profile and goal editing through the API, and the React frontend are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -30,7 +30,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check duplicate emails, transaction rollback, skill aliases and separate skill lists for different students.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check duplicate emails, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
 
 ## Run the backend locally
 
