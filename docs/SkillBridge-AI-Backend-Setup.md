@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 111 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 120 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -51,8 +51,9 @@ Expect 111 tests in a full `clean verify` run, with zero failures, errors or ski
 | [PasswordConfigurationTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/PasswordConfigurationTest.java) | 3 | Check the Argon2id settings, column capacity, exact matching and independently salted encodings. |
 | [RegistrationRulesTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/RegistrationRulesTest.java) | 14 | Check email format and length, password boundaries, blank input and malformed Unicode. |
 | [StudentRegistrationServiceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudentRegistrationServiceTest.java) | 5 | Check committed rows, exact password matching, invalid input, duplicate protection, rollback and two competing requests. |
+| [ApiSecurityTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityTest.java) | 7 | Check anonymous token retrieval, missing and invalid headers, parameter rejection, route restrictions and JSON errors. |
 | [AccountControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/AccountControllerTest.java) | 11 | Check the JSON contract, errors, media types, input types, redaction and rejection of client-supplied IDs. |
-| [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 4 | Run requests through Spring MVC and the real service. Check committed rows, password matching, duplicate handling and invalid inputs in MySQL. |
+| [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 6 | Exercise the security filters, controller and service against MySQL. Check registration, password matching, duplicates, input validation and rejection of missing or cross-session tokens. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -115,9 +116,46 @@ From `backend/`, the first command runs 17 password and validation tests without
 
 The service tests inspect committed data in `skillbridge_test` outside a test transaction. One test deliberately violates `ck_profiles_revs` after observing the inserted account. It then checks that the account has disappeared. Another starts two requests for one email and checks that one account and one profile remain with the hash of the winning password. The tests clean up their own rows.
 
+## Browser security
+
+The [security configuration](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityConfiguration.java) admits three public requests. A public route can still require a cross-site request forgery (CSRF) token.
+
+| Request | Expected behaviour |
+| --- | --- |
+| `GET /api/health` | Return HTTP 200 without starting a session. |
+| `GET /api/csrf` | Start or reuse an anonymous session and return the header name and masked token with `Cache-Control: no-store`. |
+| `POST /api/accounts` | Check the token against the session before validating the registration JSON. |
+
+The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route. Sign-in, session restoration and logout are planned.
+
+### Register from the browser
+
+1. Request [the token](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/CsrfController.java) from the same origin as the API. The browser stores the session cookie. The JSON contains `headerName` and `token`. Keep this response in memory and out of URLs and logs.
+2. Send the registration JSON with the returned header name and value. Use the same browser session for both requests. A [header check](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/HeaderCsrfTokenHandler.java) prevents a URL or form parameter from replacing the header. Spring Security handles masking and validation.
+3. If the session expires, fetch a new token and let the student resubmit. Once login and logout are available, [refresh the token](https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html) after either operation.
+
+This example runs in a page served by the backend's origin. It accepts values from a registration form. The separate HTML prototype uses sample data.
+
+```js
+async function register(email, password) {
+  const csrf = await fetch("/api/csrf", { cache: "no-store" });
+  if (!csrf.ok) throw new Error("Could not prepare registration");
+  const { headerName, token } = await csrf.json();
+
+  return fetch("/api/accounts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", [headerName]: token },
+    body: JSON.stringify({ email, password })
+  });
+}
+```
+
+The [default settings](../backend/src/main/resources/application.properties) require a secure, HttpOnly session cookie with `SameSite=Lax`. The server tracks sessions only by cookie. The `dev` section in the same file binds the server to `127.0.0.1` and permits local HTTP. Keep this profile local. Use HTTPS in deployment and use the same host for both requests. A cookie for `localhost` will not accompany a request to `127.0.0.1`.
+
+
 ## Registration API
 
-Send `POST /api/accounts` with `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountController.java) passes both strings to the registration service. The [request object](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRequest.java) rejects extra fields such as `studentId`. The server assigns the ID. Registration does not start a session.
+Follow the [two-request flow](#register-from-the-browser). Send `POST /api/accounts` with the session cookie, `X-CSRF-TOKEN` and `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/AccountController.java) passes both strings to the registration service. The [request object](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/RegistrationRequest.java) rejects extra fields such as `studentId`. The server assigns the ID. Registration leaves the existing session anonymous.
 
 ### Example request and response
 
@@ -145,18 +183,19 @@ The client can choose a helpful message using the error code. For example, `{"co
 | 400 | `INVALID_REQUEST` | Send a JSON object with only `email` and `password`, both strings. |
 | 400 | `INVALID_EMAIL` | Check the [email rules](#student-registration). |
 | 400 | `INVALID_PASSWORD` | Supply a nonblank password of 15 to 128 Unicode code points. |
+| 403 | `INVALID_CSRF_TOKEN` | Fetch a fresh token and send it in the header with the matching session cookie. |
 | 409 | `REGISTRATION_CONFLICT` | The normalised address is already registered. The original account stays unchanged. |
 | 415 | Unsupported request format | Set `Content-Type` to `application/json`. |
 | 406 | Unsupported response format | Allow `application/json` in the `Accept` header. |
 
-**Local development only.** A different response for duplicates can reveal which email addresses have accounts. MySQL duplicate warnings can also include the email. Use fictional addresses locally. Before public deployment, review [OWASP guidance on registration responses](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses), address logging and abuse controls, and implement the [planned browser protections](SkillBridge-AI-System-Architecture.md#7-privacy-and-recovery).
+**Local development only.** A different response for duplicates can reveal which email addresses have accounts. MySQL duplicate warnings can also include the email. Use fictional addresses locally. Before public deployment, review [OWASP guidance on registration responses](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses), address logging and abuse controls, and review the [remaining deployment requirements](SkillBridge-AI-System-Architecture.md#7-privacy-and-recovery).
 
 ### Run the API tests
 
-From `backend/`, the first command runs 11 controller tests with a mock registration service. The second runs four tests against the temporary MySQL database with the [Docker setup](#run-the-tests) active. Neither requires a running development server.
+From `backend/`, the first command runs 19 web tests covering registration, security and health without Docker. The second runs six tests against the temporary MySQL database with the [Docker setup](#run-the-tests) active. Neither requires a running development server.
 
 ```sh
-./mvnw -ntp -Dtest=AccountControllerTest test
+./mvnw -ntp '-Dtest=ApiSecurityTest,AccountControllerTest,HealthControllerTest' test
 ./mvnw -ntp -Dtest=AccountRegistrationApiTest test
 ```
 
@@ -314,7 +353,7 @@ Check that the four table grants remain and there is no grant on `skillbridge.*`
 
 ### Verify the setup
 
-In a second terminal, run `curl -i http://localhost:8080/api/health`. HTTP 200 and `{"application":"SkillBridge AI","status":"UP"}` confirm that the API responds. To check the database separately, run the following query as `skillbridge_migrator`.
+In a second terminal, run `curl -i http://127.0.0.1:8080/api/health`. HTTP 200 and `{"application":"SkillBridge AI","status":"UP"}` confirm that the API responds. To check the database separately, run the following query as `skillbridge_migrator`.
 
 ```sql
 SELECT version, script, installed_by, success

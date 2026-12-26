@@ -4,7 +4,10 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcPrint;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -15,12 +18,16 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.response.SecurityMockMvcResultMatchers.unauthenticated;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AccountController.class)
+@AutoConfigureMockMvc(print = MockMvcPrint.NONE)
+@Import(ApiSecurityConfiguration.class)
 class AccountControllerTest {
 
 	private static final String PATH = "/api/accounts";
@@ -40,10 +47,10 @@ class AccountControllerTest {
 	void forwardsExactStringsAndReturnsOnlyTheGeneratedId() throws Exception {
 		when(registration.register(EMAIL, SAMPLE)).thenReturn(42L);
 
-		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(BODY))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content(BODY))
 				.andExpect(status().isCreated())
 				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
-				.andExpect(header().doesNotExist(HttpHeaders.SET_COOKIE))
+				.andExpect(unauthenticated())
 				.andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
 				.andExpect(content().json("{\"studentId\":42}", JsonCompareMode.STRICT));
 
@@ -54,7 +61,7 @@ class AccountControllerTest {
 	void returnsOnlyAStableConflictCodeForDuplicateEmail() throws Exception {
 		when(registration.register(EMAIL, SAMPLE)).thenThrow(new DuplicateEmailException());
 
-		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(BODY))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content(BODY))
 				.andExpect(status().isConflict())
 				.andExpect(header().string(HttpHeaders.CACHE_CONTROL, "no-store"))
 				.andExpect(content().json("{\"code\":\"REGISTRATION_CONFLICT\"}", JsonCompareMode.STRICT));
@@ -65,7 +72,7 @@ class AccountControllerTest {
 		when(registration.register(EMAIL, SAMPLE)).thenThrow(new InvalidRegistrationException(
 				InvalidRegistrationException.Code.INVALID_PASSWORD, "Private diagnostic detail"));
 
-		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(BODY))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content(BODY))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().json("{\"code\":\"INVALID_PASSWORD\"}", JsonCompareMode.STRICT));
 	}
@@ -99,14 +106,15 @@ class AccountControllerTest {
 
 	@Test
 	void rejectsPlainTextBeforeCallingTheService() throws Exception {
-		mvc.perform(post(PATH).contentType(MediaType.TEXT_PLAIN).content(BODY))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.TEXT_PLAIN).content(BODY))
 				.andExpect(status().isUnsupportedMediaType());
 		verifyNoInteractions(registration);
 	}
 
 	@Test
 	void rejectsAnUnsupportedResponseTypeBeforeCreatingAnAccount() throws Exception {
-		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).accept(MediaType.TEXT_PLAIN).content(BODY))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON)
+				.accept(MediaType.TEXT_PLAIN).content(BODY))
 				.andExpect(status().isNotAcceptable());
 		verifyNoInteractions(registration);
 	}
@@ -118,7 +126,7 @@ class AccountControllerTest {
 	}
 
 	private void expectInvalidRequest(String body) throws Exception {
-		mvc.perform(post(PATH).contentType(MediaType.APPLICATION_JSON).content(body))
+		mvc.perform(post(PATH).with(csrf().asHeader()).contentType(MediaType.APPLICATION_JSON).content(body))
 				.andExpect(status().isBadRequest())
 				.andExpect(content().json("{\"code\":\"INVALID_REQUEST\"}", JsonCompareMode.STRICT));
 		verifyNoInteractions(registration);

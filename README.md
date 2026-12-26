@@ -2,9 +2,9 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Student registration API.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
+**Current stage · CSRF protection for student registration.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Each student can save one target role, a deadline, a daily study budget and a time zone.
 
-Use `GET /api/health` to check the server. Registration does not sign the student in. Session management, editing endpoints and the React frontend are planned. The browser demo uses sample data.
+Call [`GET /api/csrf`](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before registration. Send the token in the `X-CSRF-TOKEN` header with the same session cookie. Registration leaves the student signed out. Login, logout, editing endpoints and the React frontend are planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -30,16 +30,16 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, separate skill lists and study deadlines in the student's local time zone.
 
 ## Run the backend locally
 
 The `dev` profile expects MySQL 8.4 at `127.0.0.1:3307`. Follow the [local setup guide](docs/SkillBridge-AI-Backend-Setup.md#run-the-development-api) to configure separate application and migration accounts and start the server.
 
-In a second terminal, check [the health endpoint](http://localhost:8080/api/health).
+In a second terminal, check [the health endpoint](http://127.0.0.1:8080/api/health).
 
 ```sh
-curl -i http://localhost:8080/api/health
+curl -i http://127.0.0.1:8080/api/health
 ```
 
 Expect HTTP 200 with this response body.
@@ -48,7 +48,7 @@ Expect HTTP 200 with this response body.
 {"application":"SkillBridge AI","status":"UP"}
 ```
 
-`UP` means the API can respond to a request. This endpoint does not check MySQL. The root path `/` returns 404 because the backend has no home page. Press **Ctrl+C** in the server terminal to stop it.
+`UP` means the API can respond to a request. This endpoint does not check MySQL. Unlisted paths such as `GET /` return 404. Press **Ctrl+C** in the server terminal to stop it.
 
 ## Planned first release
 
@@ -62,7 +62,7 @@ The first release will use a reviewed skill catalogue and scheduling rules that 
 
 ## Technical design
 
-The backend uses Java 21, Spring Boot, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The design documents also cover future features, including the React 19 frontend, skill matching and scheduling.
+The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The design documents also cover future features, including the React 19 frontend, skill matching and scheduling.
 
 | Design question | Read more |
 | --- | --- |
