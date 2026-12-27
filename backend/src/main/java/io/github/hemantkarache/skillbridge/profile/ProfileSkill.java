@@ -38,13 +38,28 @@ public class ProfileSkill implements Persistable<ProfileSkillId> {
 	}
 
 	public ProfileSkill(Profile profile, String input) {
+		this(profile, new SkillName(input));
+	}
+
+	ProfileSkill(Profile profile, SkillName name) {
 		if (profile == null) {
 			throw new IllegalArgumentException("Profile is required");
 		}
-		SkillName name = new SkillName(input);
 		this.id = new ProfileSkillId(profile.getStudentId(), name);
 		this.profile = profile;
 		this.enteredName = name.getEnteredName();
+	}
+
+	// A different key requires a different row. Change only the displayed spelling here.
+	boolean updateSpelling(SkillName name) {
+		if (!id.getSkillKey().equals(name.getKey())) {
+			throw new IllegalArgumentException("Skill key cannot change");
+		}
+		if (enteredName.equals(name.getEnteredName())) {
+			return false;
+		}
+		enteredName = name.getEnteredName();
+		return true;
 	}
 
 	@Override

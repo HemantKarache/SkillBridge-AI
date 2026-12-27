@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 136 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 166 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -56,6 +56,9 @@ Expect 136 tests in a full `clean verify` run, with zero failures, errors or ski
 | [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 6 | Exercise the security filters, controller and service against MySQL. Check registration, password matching, duplicates, input validation and rejection of missing or cross-session tokens. |
 | [SessionControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/SessionControllerTest.java) | 11 | Verify CSRF checks, JSON input, sign-in, session restoration, credential erasure and generic errors with a mock account repository. |
 | [SessionApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/SessionApiTest.java) | 5 | Send HTTP requests to the embedded server. Check cookie rotation, failed login, logout, stale tokens and isolation between two students using MySQL. |
+| [ProfileUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileUpdateTest.java) | 10 | Validate revisions, optional education, skill names, aliases, Unicode and input limits. |
+| [ProfileControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/ProfileControllerTest.java) | 12 | Check signed-in reads and writes, CSRF, ownership, JSON types, no-store responses and errors. |
+| [ProfileApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileApiTest.java) | 8 | Exercise login, profile editing, student isolation, missing data, rollback and concurrent saves against MySQL. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -130,6 +133,8 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `POST /api/session` | Check the token and verify the email and password. |
 | `GET /api/session` | Return the signed-in student's ID or HTTP 401. |
 | `DELETE /api/session` | Check the token, invalidate the session and expire the cookie. |
+| `GET /api/me/profile` | Return the signed-in student's education, skills and revisions. |
+| `PUT /api/me/profile` | Require sign-in, a CSRF header and the current profile revision to save a [complete profile](#student-profile-api). |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
 
@@ -206,7 +211,7 @@ From `backend/`, the first command runs 19 web tests covering registration, secu
 
 ## Student sessions
 
-Use the same origin for every request. Let the browser manage the HttpOnly `JSESSIONID` cookie. Keep the CSRF token in memory and send it in `X-CSRF-TOKEN` on POST and DELETE. Keep passwords, cookies and tokens out of logs, `localStorage` and `sessionStorage`.
+Use the same origin for every request. Let the browser manage the HttpOnly `JSESSIONID` cookie. Keep the CSRF token in memory and send it in `X-CSRF-TOKEN` on POST, PUT and DELETE. Keep passwords, cookies and tokens out of logs, `localStorage` and `sessionStorage`.
 
 1. **Sign in.** Fetch `GET /api/csrf`, then send `POST /api/session` with the header, cookie and the same JSON fields as [registration](#registration-api). Send the password exactly as entered, including spaces. A successful response is HTTP 200 with only the student ID, for example `{"studentId":42}`. The server changes the session ID and clears the old CSRF token. Fetch `GET /api/csrf` again before the next write.
 2. **Restore after a reload.** Call `GET /api/session` with the cookie. HTTP 200 gives the same student ID. HTTP 401 means the browser should show the sign-in form. The server keeps sessions in memory with a 30-minute idle timeout. Restarting the server ends the sessions. Accounts and profiles remain in MySQL.
@@ -238,13 +243,59 @@ From `backend/`, run the controller tests without Docker. The second command nee
 ./mvnw -ntp -Dtest=SessionApiTest test
 ```
 
+## Student profile API
+
+[Sign in](#student-sessions) and use the same session cookie for both calls to [`/api/me/profile`](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileController.java). The session determines the student. Both methods reject query strings. Leave student IDs and account details out of the JSON.
+
+**Read.** Call `GET /api/me/profile`. A newly registered student receives HTTP 200 with the following body.
+
+```json
+{"education":null,"skills":[],"profileRev":0,"skillRev":0}
+```
+
+**Save.** Send `PUT /api/me/profile` with `Content-Type: application/json` and the current `X-CSRF-TOKEN` header. Fetch a new token after login. Send all three fields below, using the `profileRev` you last read.
+
+```json
+{"education":"BE Computer Engineering","skills":["React.js","Java","react"],"profileRev":0}
+```
+
+**Result.** HTTP 200 returns the saved profile. Both successful methods set `Cache-Control: no-store`. The response lists skills by matching key. The first spelling of each equivalent name wins within the request.
+
+```json
+{"education":"BE Computer Engineering","skills":["Java","React.js"],"profileRev":1,"skillRev":1}
+```
+
+The [input rules](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileUpdate.java) require a complete replacement. Send `null` or blank text to clear education. Send `[]` to clear skills. Omitting one skill removes it. Study goals are separate.
+
+| HTTP | Code | What to do |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | Send valid JSON with exactly the three input fields and no query string. Omit `skillRev`. |
+| 400 | `INVALID_REVISION` | Send `profileRev` as a non-negative integer from the latest response. |
+| 400 | `INVALID_EDUCATION` | Use null or a single line of text up to 400 Unicode code points after trimming. |
+| 400 | `INVALID_SKILLS` | Send up to 100 strings before merging duplicates. Each [skill name](#profile-skills) must be nonblank and fit its length limits. |
+| 401 | `AUTHENTICATION_REQUIRED` | Sign in again. |
+| 403 | `INVALID_CSRF_TOKEN` | Fetch a token for the current session and let the student retry. |
+| 404 | `PROFILE_NOT_FOUND` | Check the account and initial profile. A save cannot create a missing profile. |
+| 409 | `PROFILE_CONFLICT` | Keep the draft, reload the latest profile and let the student reconcile the edits before saving again. |
+
+The [service](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileService.java) starts each save by [locking the account row](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentAccountLock.java) in MySQL. It checks the revision while holding the lock, then saves education, skills and counters together. A stale request always fails, even when the submitted values match.
+
+A changed save increments `profileRev` once. Only a change to the set of matching keys also increments `skillRev`. For example, changing `React.js` to `React` changes the spelling and leaves `skillRev` alone. Reordering the same names changes neither counter. Use the revisions from the successful response for the next edit.
+
+Run these tests from `backend/`. The second command needs Docker.
+
+```sh
+./mvnw -ntp '-Dtest=ProfileUpdateTest,ProfileControllerTest,ApiSecurityTest,SessionControllerTest' test
+./mvnw -ntp -Dtest=ProfileApiTest test
+```
+
 ## Profile persistence
 
 The [Profile entity](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/Profile.java) maps to the existing `profiles` table. Flyway V1 defines `profiles.student_id` as both the primary key and a foreign key to `accounts.student_id`. Each account can have at most one profile. The required `@OneToOne` association uses `@MapsId` so Hibernate takes the ID from the associated account.
 
-To create an empty profile, save the account first, then call `profiles.save(new Profile(account))` in the same transaction. The new profile starts with `education` set to `null` and both revision counters at zero. Registration supplies this initial profile. Profile editing is planned. The [database design](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) explains when edits should advance each counter.
+To create an empty profile, save the account first, then call `profiles.save(new Profile(account))` in the same transaction. The new profile starts with `education` set to `null` and both revision counters at zero. Registration supplies this initial profile. The [database design](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) explains when edits advance each counter.
 
-[ProfileRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileRepository.java) inherits `findById(studentId)` and `existsById(studentId)` from Spring Data. If the account exists but its profile is missing, these return `Optional.empty()` and `false`. The two-student test checks that each ID retrieves the correct row. Future private API endpoints must take the student ID from the authenticated session.
+[ProfileRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/profile/ProfileRepository.java) inherits `findById(studentId)` and `existsById(studentId)` from Spring Data. If the account exists but its profile is missing, these return `Optional.empty()` and `false`. The two-student test checks that each ID retrieves the correct row. The [profile API](#student-profile-api) takes the student ID from the authenticated session.
 
 ### Run the six profile tests
 
@@ -275,7 +326,7 @@ var match = skills.findById(id);
 var allSkills = skills.findAllByStudentId(studentId);
 ```
 
-A new entity already has its composite ID. `Persistable.isNew()` tells Spring Data to insert it. A second insert with the same key will fail instead of overwriting the existing spelling. The duplicate test deliberately triggers MySQL error 1062. The future profile editing service will combine equivalent inputs before saving, check ownership and advance the [revision counters](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) in one transaction.
+A new entity already has its composite ID. `Persistable.isNew()` tells Spring Data to insert it. A second insert with the same key will fail instead of overwriting the existing spelling. The duplicate test deliberately triggers MySQL error 1062. The [profile service](#student-profile-api) combines equivalent inputs before saving, uses the signed-in student's ID and updates the [revision counters](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) in one transaction.
 
 ### Run the skill tests
 
