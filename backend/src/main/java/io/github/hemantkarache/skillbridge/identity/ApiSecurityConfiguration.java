@@ -64,7 +64,9 @@ public class ApiSecurityConfiguration {
 		var privateRoutes = new OrRequestMatcher(
 				paths.matcher(HttpMethod.GET, SessionController.PATH),
 				paths.matcher(HttpMethod.GET, "/api/me/profile"),
-				paths.matcher(HttpMethod.PUT, "/api/me/profile"));
+				paths.matcher(HttpMethod.PUT, "/api/me/profile"),
+				paths.matcher(HttpMethod.GET, "/api/me/goal"),
+				paths.matcher(HttpMethod.PUT, "/api/me/goal"));
 		http
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)

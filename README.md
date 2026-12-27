@@ -2,9 +2,14 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Signed-in student profiles.** [`POST /api/accounts`](docs/SkillBridge-AI-Backend-Setup.md#registration-api) creates an account and an empty profile in one transaction. The response contains only the generated student ID. The Spring Boot backend stores [accounts](docs/SkillBridge-AI-Backend-Setup.md#account-persistence), [profiles](docs/SkillBridge-AI-Backend-Setup.md#profile-persistence), [student skills](docs/SkillBridge-AI-Backend-Setup.md#profile-skills) and [study goals](docs/SkillBridge-AI-Backend-Setup.md#study-goals) in MySQL. Signed-in students can [read and edit their education and skills](docs/SkillBridge-AI-Backend-Setup.md#student-profile-api) at `/api/me/profile`.
+**Current stage · Student profiles and study goals.** [Register](docs/SkillBridge-AI-Backend-Setup.md#registration-api) to create an account and an empty profile in MySQL. [Sign in](docs/SkillBridge-AI-Backend-Setup.md#student-sessions) to save your education, skills and study settings across sessions.
 
-Registration and sign-in are separate. Use [`/api/session`](docs/SkillBridge-AI-Backend-Setup.md#student-sessions) to sign in, check who is signed in after a page reload, or sign out. Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. The React frontend and study goal API are planned. The browser demo uses sample data.
+| Student task | API |
+| --- | --- |
+| Read or edit education and skills | [`GET` and `PUT /api/me/profile`](docs/SkillBridge-AI-Backend-Setup.md#student-profile-api) |
+| Set a target role, deadline, daily minutes and time zone | [`GET` and `PUT /api/me/goal`](docs/SkillBridge-AI-Backend-Setup.md#study-goal-api) |
+
+Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save. The React frontend is planned. The browser demo uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -30,7 +35,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check session ID rotation, logout, CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, competing profile edits, student isolation and study deadlines in the student's local time zone.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check session ID rotation, logout, CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, competing profile and goal saves, student isolation and study deadlines in the student's local time zone.
 
 ## Run the backend locally
 

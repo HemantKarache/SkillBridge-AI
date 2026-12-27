@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 166 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 198 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -66,6 +66,9 @@ Expect 166 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
 | [StudyGoalTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalTest.java) | 15 | Check role length, local dates, zones, daily limits and revision changes. |
 | [StudyGoalRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalRepositoryTest.java) | 5 | Reload a goal, handle a missing goal, keep students' edits separate, reject invalid changes and renew an expired goal. |
+| [StudyGoalUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalUpdateTest.java) | 11 | Validate dates, minutes, revisions, input types and field errors at local midnight. |
+| [StudyGoalControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/StudyGoalControllerTest.java) | 11 | Check sign-in, CSRF, request shape, ownership, response fields and HTTP status. |
+| [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 10 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback and concurrent creates and updates. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -135,6 +138,8 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `DELETE /api/session` | Check the token, invalidate the session and expire the cookie. |
 | `GET /api/me/profile` | Return the signed-in student's education, skills and revisions. |
 | `PUT /api/me/profile` | Require sign-in, a CSRF header and the current profile revision to save a [complete profile](#student-profile-api). |
+| `GET /api/me/goal` | Read the signed-in student's [study goal](#study-goal-api) or an empty form at revision zero. |
+| `PUT /api/me/goal` | Require sign-in, a CSRF header and the current goal revision to create or update the goal. |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
 
@@ -342,6 +347,62 @@ With the [Docker setup](#run-the-tests) active, run the four MySQL cases.
 ./mvnw -ntp -Dtest=ProfileSkillRepositoryTest test
 ```
 
+## Study goal API
+
+[Sign in](#student-sessions) before calling [`/api/me/goal`](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalController.java). The session selects the student. Both methods reject query strings and return `Cache-Control: no-store`. Editing a goal leaves the student's education, skills and profile revisions alone.
+
+### Read the current goal
+
+Call `GET /api/me/goal`. Before the first save, HTTP 200 returns this empty form. Reading it creates no row in MySQL.
+
+```json
+{"targetRole":null,"deadline":null,"dailyMinutes":null,"timeZone":null,"goalRev":0}
+```
+
+A saved goal returns the same five fields with their saved values. If the deadline has passed, keep showing the saved settings and ask for a new deadline on the next edit.
+
+### Create or replace the goal
+
+Send `PUT /api/me/goal` with the same session cookie, a fresh `X-CSRF-TOKEN` after login and `Content-Type: application/json`. Include [all five fields](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalUpdate.java). Use the revision from the last read or successful save. Choose a date that is still current in the specified time zone.
+
+```json
+{"targetRole":" Java Developer ","deadline":"2027-06-30","dailyMinutes":120,"timeZone":"Asia/Kolkata","goalRev":0}
+```
+
+The first save returns HTTP 201. Later saves return HTTP 200. Both return the stored values, including the revision for the next edit.
+
+```json
+{"targetRole":"Java Developer","deadline":"2027-06-30","dailyMinutes":120,"timeZone":"Asia/Kolkata","goalRev":1}
+```
+
+| Field | Rule |
+| --- | --- |
+| `targetRole` | A nonblank single line of up to 160 Unicode code points after trimming. |
+| `deadline` | A real date in `YYYY-MM-DD` format, today or later in the proposed time zone. The deadline counts as a study day. |
+| `dailyMinutes` | An integer from 1 through 1,440. Send a JSON number without a decimal point. |
+| `timeZone` | A Java zone ID of at most 64 characters, for example `Asia/Kolkata` or `UTC`. |
+| `goalRev` | Zero for the first save. For an edit, send the latest saved revision as a whole JSON number. |
+
+### Handle a rejected save
+
+A past date and a zero budget produce HTTP 400 with the following response. Mark both fields and keep the draft. The previously saved goal stays intact.
+
+```json
+{"code":"INVALID_GOAL","fields":["deadline","dailyMinutes"]}
+```
+
+| HTTP | Code | What to do |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST` | Send a JSON object with all five keys, no extra fields and no query string. |
+| 400 | `INVALID_REVISION` | Send the last known revision as a non-negative integer. |
+| 400 | `INVALID_GOAL` | Highlight the listed fields. If the zone is invalid, correct it before checking the local date. |
+| 401 | `AUTHENTICATION_REQUIRED` | Sign in again. |
+| 403 | `INVALID_CSRF_TOKEN` | Fetch the token for the current session and let the student retry. |
+| 404 | `ACCOUNT_NOT_FOUND` | The save could not find the account. Check the session before retrying. |
+| 409 | `GOAL_CONFLICT` | Reload the saved goal, keep the draft and let the student resolve the differences. |
+
+For example, two tabs may both read revision 0. The first tab saves a goal at revision 1. The second tab receives HTTP 409 even if it submits the same values. A repeat with the **current** revision and unchanged values keeps that revision.
+
 ## Study goals
 
 [StudyGoal](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoal.java) belongs to the `planning` package. Flyway V1 makes `study_goals.student_id` both the primary key and a foreign key to `accounts`. An account can have zero or one goal. [StudyGoalRepository](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalRepository.java) returns `Optional.empty()` from `findById(studentId)` until the student sets a goal.
@@ -359,15 +420,15 @@ goals.save(goal);
 - The clock supplies the instant. The student's chosen time zone determines today's date. At 18:30 UTC on 31 May it is already 1 June in Kolkata, so a new deadline of 31 May is too early there. An expired goal stays readable.
 - A goal starts at revision 1. Call `revise` once with all proposed values on the loaded goal. Changing several fields together advances the revision once. A valid unchanged proposal leaves it alone. An invalid edit leaves every saved value intact.
 
-The [future goal service](SkillBridge-AI-Database-Design.md#change-a-profile-or-job) must lock the signed-in student's account and compare the submitted revision before applying changes. The revision counter alone cannot prevent concurrent edits. Goal endpoints and schedule previews are still pending.
+The [goal service](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalService.java) first [locks the account](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentAccountLock.java) in the save transaction. This coordinates even the first save, when no goal exists to lock. The service checks the revision while holding the lock, validates the proposal and commits the settings and revision together. When saved schedules are introduced, changes to time settings on an existing plan will require [preview and confirmation](SkillBridge-AI-System-Architecture.md).
 
 ### Run the study goal tests
 
-From `backend/`, run the 15 unit cases with Java 21. The second command runs the five MySQL cases with the [Docker setup](#run-the-tests) active.
+From `backend/`, run the 37 domain, input and controller cases with Java 21. The second command runs the 15 MySQL cases with the [Docker setup](#run-the-tests) active.
 
 ```sh
-./mvnw -ntp -Dtest=StudyGoalTest test
-./mvnw -ntp -Dtest=StudyGoalRepositoryTest test
+./mvnw -ntp '-Dtest=StudyGoalTest,StudyGoalUpdateTest,StudyGoalControllerTest' test
+./mvnw -ntp '-Dtest=StudyGoalRepositoryTest,StudyGoalApiTest' test
 ```
 
 ## Run the development API
