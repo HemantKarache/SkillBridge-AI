@@ -5,8 +5,7 @@
   }
 
   .preview-card {
-    @apply grid w-full max-w-[490px] grid-cols-1 overflow-hidden bg-surface;
-    @apply card:rounded-card card:border card:border-divider card:shadow-card;
+    @apply grid w-full max-w-[490px] grid-cols-1 overflow-hidden;
     @apply split:max-w-[990px] split:grid-cols-[46%_minmax(0,1fr)];
   }
 

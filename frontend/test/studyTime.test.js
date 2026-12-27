@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { formatTime, parseMinutes, weekSummary } from '../src/features/profile/studyTime.js';
 
