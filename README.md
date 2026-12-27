@@ -9,7 +9,9 @@ SkillBridge AI helps students turn a software job description into a daily inter
 | Read or edit education and skills | [`GET` and `PUT /api/me/profile`](docs/SkillBridge-AI-Backend-Setup.md#student-profile-api) |
 | Set a target role, deadline, daily minutes and time zone | [`GET` and `PUT /api/me/goal`](docs/SkillBridge-AI-Backend-Setup.md#study-goal-api) |
 
-Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save. The React frontend is planned. The browser demo uses sample data.
+Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save.
+
+[Run the React preview](frontend/README.md) to see how many hours of study fit into a week and copy a goal. It runs locally without an account and clears your entries on reload. The separate HTML prototype below uses sample data.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -67,7 +69,7 @@ The first release will use a reviewed skill catalogue and scheduling rules that 
 
 ## Technical design
 
-The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The design documents also cover future features, including the React 19 frontend, skill matching and scheduling.
+The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The frontend uses React 19 and Vite. The design documents also cover planned features such as skill matching and scheduling.
 
 | Design question | Read more |
 | --- | --- |
