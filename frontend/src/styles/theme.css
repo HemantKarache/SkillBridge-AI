@@ -1,0 +1,47 @@
+/* Shared values from the visual identity and layout guide. */
+@theme {
+  --font-sans: "DM Sans", system-ui, sans-serif;
+
+  --color-ink: #162340;
+  --color-muted: #50607a;
+  --color-action: #314ed1;
+  --color-action-hover: #233ea9;
+  --color-selected: #edf2ff;
+  --color-success: #087565;
+  --color-warning: #92420c;
+  --color-warning-soft: #fff1da;
+  --color-error: #a12325;
+
+  --color-canvas: #f6f8fc;
+  --color-surface: #fff;
+  --color-summary: #f2f5fc;
+  --color-divider: #dfe5ef;
+  --color-control: #aebcda;
+  --color-placeholder: #66748b;
+  --color-disabled: #e7ecf3;
+  --color-disabled-ink: #586981;
+  --color-banner: #eaf0ff;
+  --color-banner-ink: #384e71;
+  --color-badge: #dee7ff;
+
+  --text-page: clamp(1.75rem, 2.7vw, 2.1rem);
+  --text-page--line-height: 1.17;
+  --text-page--letter-spacing: -0.045em;
+  --text-label: 0.95rem;
+  --text-button: 0.93rem;
+  --text-caption: 0.86rem;
+
+  --spacing: 0.25rem;
+  --spacing-tap: 2.75rem;
+  --radius-control: 0.625rem;
+  --radius-panel: 0.75rem;
+  --radius-card: 1.375rem;
+  --shadow-card: 0 16px 54px #21375b0d;
+
+  /* Mobile first. Each threshold is the first width of the larger layout. */
+  --breakpoint-*: initial;
+  --breakpoint-card: 401px;
+  --breakpoint-fields: 651px;
+  --breakpoint-split: 801px;
+  --breakpoint-wide: 1011px;
+}
