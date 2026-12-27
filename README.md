@@ -2,7 +2,7 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Student profiles and study goals.** [Register](docs/SkillBridge-AI-Backend-Setup.md#registration-api) to create an account and an empty profile in MySQL. [Sign in](docs/SkillBridge-AI-Backend-Setup.md#student-sessions) to save your education, skills and study settings across sessions.
+**Current stage · Student registration.** [Create a student account in React](frontend/README.md#register-a-student) to save an account and an empty profile together in MySQL. Registration leaves the student signed out. The sign-in screen is still a preview. Use the [session API](docs/SkillBridge-AI-Backend-Setup.md#student-sessions) to try the authenticated endpoints below.
 
 | Student task | API |
 | --- | --- |
@@ -11,7 +11,7 @@ SkillBridge AI helps students turn a software job description into a daily inter
 
 Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save.
 
-[Run the React preview](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload. These screens run independently of the backend. To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
+[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload. The guest workspace works without the backend. Registration requires Spring Boot and MySQL. To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 

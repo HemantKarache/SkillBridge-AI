@@ -80,22 +80,18 @@ export function AccountLayout() {
   );
 }
 
-export function AccountPreview({ register = false }) {
+export function SignInPreview() {
   return (
     <>
       <p className="eyebrow">Guest preview</p>
-      <h1 tabIndex={-1}>{register ? 'Create account' : 'Sign in'}</h1>
+      <h1 tabIndex={-1}>Sign in</h1>
       <p className="text-muted">
-        {register
-          ? 'Registration is unavailable in this preview. Try a study goal without creating an account.'
-          : 'Sign-in is unavailable in this preview. You can still explore a sample study plan.'}
+        Sign-in isn’t available yet. You can create a student account or explore the sample workspace.
       </p>
-      <Link className="button button-primary" to={register ? '/profile' : '/'}>
-        {register ? 'Plan your week' : 'Explore the workspace'} <ArrowRight size={17} aria-hidden="true" />
+      <Link className="button button-primary" to="/register">
+        Create account <ArrowRight size={17} aria-hidden="true" />
       </Link>
-      <Link className="text-link" to={register ? '/login' : '/register'}>
-        {register ? 'Sign in' : 'Create account'}
-      </Link>
+      <Link className="text-link" to="/">Explore the workspace</Link>
     </>
   );
 }

@@ -6,6 +6,7 @@ export default function TextField({
   label,
   optional = false,
   unit,
+  endAction,
   error,
   className = '',
   'aria-describedby': describedBy,
@@ -16,7 +17,7 @@ export default function TextField({
   const unitId = unit && `${fieldId}-unit`;
   const errorId = error && `${fieldId}-error`;
   const descriptions = [describedBy, unitId, errorId].filter(Boolean).join(' ');
-  const classes = ['field', unit && 'pr-[95px]', className].filter(Boolean).join(' ');
+  const classes = ['field', unit && 'pr-[95px]', endAction && 'pr-13', className].filter(Boolean).join(' ');
 
   return (
     <>
@@ -36,6 +37,7 @@ export default function TextField({
             {unit}
           </span>
         )}
+        {endAction && <div className="absolute inset-y-0 right-0 flex items-center">{endAction}</div>}
       </div>
       {error && (
         <Alert id={errorId} variant="error" className="mt-1.75 text-[0.92rem]">
