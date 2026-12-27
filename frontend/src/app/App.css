@@ -1,0 +1,35 @@
+@layer components {
+  .preview-page {
+    @apply grid min-h-svh items-start justify-items-center bg-surface;
+    @apply card:items-center card:bg-canvas card:px-3.75 card:py-6 split:px-6 split:py-8;
+  }
+
+  .preview-card {
+    @apply grid w-full max-w-[490px] grid-cols-1 overflow-hidden bg-surface;
+    @apply card:rounded-card card:border card:border-divider card:shadow-card;
+    @apply split:max-w-[990px] split:grid-cols-[46%_minmax(0,1fr)];
+  }
+
+  .welcome {
+    @apply relative flex flex-col justify-between bg-surface px-5 pt-6 card:px-6.5 card:pt-7;
+    @apply split:bg-banner split:px-[clamp(28px,3.3vw,44px)] split:pt-10;
+  }
+
+  .welcome-title {
+    @apply max-w-[17ch] font-bold tracking-tighter text-balance;
+    font-size: clamp(1.9rem, 3.2vw, 2.4rem);
+    line-height: 1.11;
+  }
+
+  /* Leave the illustration room below the text, including when the form grows. */
+  .welcome::after {
+    @apply hidden h-[246px] split:block;
+    content: "";
+  }
+
+  .bridge {
+    @apply absolute bottom-0 left-0 hidden h-[270px] w-full object-cover split:block;
+    object-position: 79% bottom;
+    mask-image: linear-gradient(transparent, #000 12%);
+  }
+}

@@ -69,7 +69,7 @@ The first release will use a reviewed skill catalogue and scheduling rules that 
 
 ## Technical design
 
-The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The frontend uses React 19 and Vite. The design documents also cover planned features such as skill matching and scheduling.
+The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) defines the current schema. The frontend uses React 19, Vite and a [Tailwind CSS theme](frontend/README.md#design-system). The design documents also cover planned features such as skill matching and scheduling.
 
 | Design question | Read more |
 | --- | --- |
