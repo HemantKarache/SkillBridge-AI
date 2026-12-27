@@ -80,17 +80,18 @@ test('protects an edited draft when visiting another screen', async () => {
   expect(screen.getByText('10 hours 30 min')).toBeInTheDocument();
 });
 
-test('offers credential-free account previews outside the workspace layout', async () => {
+test('links the sign-in preview to registration and back to the guest workspace', async () => {
   const user = open('/');
   await user.click(screen.getByRole('link', { name: 'Sign in' }));
   expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   expect(document.querySelector('input')).toBeNull();
   await user.click(screen.getByRole('link', { name: 'Create account' }));
-  expect(screen.getByRole('heading', { name: 'Create account' })).toBeInTheDocument();
-  expect(document.querySelector('input')).toBeNull();
-  await user.click(screen.getByRole('link', { name: 'Plan your week' }));
-  expect(screen.getByRole('heading', { name: 'My profile' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Create account' })).toHaveFocus();
+  expect(screen.getByLabelText('Email address')).toBeRequired();
+  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
+  await user.click(screen.getByRole('link', { name: 'Explore as a guest' }));
+  expect(screen.getByRole('heading', { name: 'Overview' })).toHaveFocus();
 });
 
 test('recovers from an unknown nested address', async () => {

@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The preview runs locally without Spring Boot or MySQL.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Student registration](#register-a-student) uses both.
 
 ## Run locally
 
@@ -24,15 +24,29 @@ The guest workspace still runs on its own. The [development check](src/api/ApiCh
 2. In another terminal, run `npm run dev` from `frontend/` and open [the connection check](http://127.0.0.1:5173/dev/api).
 3. Choose **Check connection**. **Reach the SkillBridge API** checks for the application's name and `UP` status from `GET /api/health`. **Get a CSRF token** verifies the response from `GET /api/csrf` without displaying the value. This can create a browser session. It never registers a student or submits a form.
 4. If the first check fails, verify that the backend is running on `127.0.0.1:8080`. If only the second fails, check the [CSRF contract](../docs/SkillBridge-AI-Backend-Setup.md#browser-security). Choose **Try again** after correcting the problem. Keep network headers, tokens and cookies out of screenshots.
-5. Both checks passing confirms API reachability and token retrieval. To test a protected write, use the backend's [session tests](../docs/SkillBridge-AI-Backend-Setup.md#run-the-session-tests). The sign-in and registration screens remain previews.
+5. Both checks passing confirms API reachability and token retrieval. To try a write with the same backend, [register a student](#register-a-student).
 
 [The Vite configuration](vite.config.js) forwards requests under `/api/` to `http://127.0.0.1:8080` without changing the path. Use the same host throughout development. The proxy applies to both `npm run dev` and `npm run preview`. The diagnostic page is development-only and shows **Page not found** in the production build.
 
 On deployment, serve the app and API on one HTTPS origin. Route `/api/` to Spring Boot before the frontend fallback. Vite's proxy does not ship with the built files. Keep database passwords in the backend environment.
 
-### How the client works
+## Register a student
 
-[createApiClient](src/api/client.js) creates a client for one application instance. Share that instance across connected features. The diagnostic page creates a separate instance per check so it always exercises the network.
+The [registration form](src/features/account/Register.jsx) sends real requests. A successful submission creates a persistent account and an empty profile in the configured development database. Use a fictional address and a unique test password. For a check without database writes, run the [frontend tests](#run-the-tests) instead.
+
+1. Start Spring Boot and Vite as described [above](#check-the-api-connection). Open [Create account](http://127.0.0.1:5173/register) directly or choose **Sign in** and then **Create account** from the guest workspace.
+2. Submit an empty form. Check that the first invalid field receives focus and that both fields show instructions. Correct the email and try a short password. Invalid submissions stay in the browser.
+3. Use an unused address such as `learner+demo1@example.test` and a password of 15–128 characters. Choose **Create account** once. The app obtains a CSRF token if needed and sends only the email and password in the JSON body of `POST /api/accounts`.
+4. Look for **Account created**. The service returns HTTP 201 with a student ID. The form disappears and focus moves to the confirmation. **Explore as a guest** opens the sample workspace. Registration does not sign you in or copy your guest draft to the new profile.
+5. Optionally, return to the form and try the same email with different capitalisation. The API returns HTTP 409. Check that the form highlights the email field. Use only test data because [duplicate warnings can include the address](../docs/SkillBridge-AI-Backend-Setup.md#handling-failures).
+
+The [input checks](src/features/account/registration.js) mirror the [server rules](../docs/SkillBridge-AI-Backend-Setup.md#student-registration). The email key is trimmed and lowercased. The password keeps its spaces and case. Each Unicode code point counts once. The server validates the submitted values again.
+
+After a rejected CSRF token, submitting again requests a new token. The form never automatically resends a registration. If a response is lost, the account may already exist. Check the result before trying again. Keep credentials, cookies, request bodies and tokens out of screenshots.
+
+## How the client works
+
+[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and passes it to the registration route. The diagnostic page creates a separate instance per check so it always exercises the network.
 
 | Method | Request |
 | --- | --- |
@@ -62,7 +76,8 @@ Call `prepare()` at the start of a connected session. A write also prepares the 
 | `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
 | `/job` | Target job | Choose **Try this study goal** to start a draft with the example role and 120 minutes per day. If you already have a draft, choose **Open my draft** to return to it. |
 | `/profile` | My profile | Edit the weekly goal, copy the summary or reset the form. |
-| `/login`, `/register` | Sign in, Create account | Switch between the account previews or return to the workspace. These pages do not accept credentials or call the API. |
+| `/login` | Sign in preview | Continue to registration or the sample workspace. This screen does not accept credentials. |
+| `/register` | Create account | [Register a student](#register-a-student) or explore as a guest. |
 | `/dev/api` (development only) | API connection | [Check the API connection](#check-the-api-connection) without entering credentials. |
 | Other paths | Page not found | Choose **Back to overview** to recover from an unknown address. |
 
@@ -105,12 +120,12 @@ Tab through the fields and buttons. Each focused control should have a visible o
 
 ## Reusable components
 
-The preview uses the same components that a form on another screen can import. The parent keeps the input values, decides what is valid and handles submission. The shared components render the controls and connect them to that state.
+The preview uses the same components that a form on another screen can import. The parent can manage the values in state or read them from the form on submit. It decides what is valid and handles submission. The shared components render the controls and connect them to that state.
 
 | Component | How to use it |
 | --- | --- |
 | [Button](src/components/ui/Button.jsx) | Choose `primary` or `secondary`. The default type is `button`, so a time preset can never submit a form by accident. Set `type="submit"` or `type="reset"` for those actions. |
-| [TextField](src/components/ui/TextField.jsx) | Supply a visible `label` and native input props. Add `optional` for an optional label, `unit` for a short suffix, and `error` for a validation message. The field links its label, unit, external help and error using a supplied or generated ID. |
+| [TextField](src/components/ui/TextField.jsx) | Supply a visible `label` and native input props. Add `optional` for an optional label, `unit` for a short suffix, or `endAction` for a trailing control. Use `error` for a validation message. The field links its label, unit, external help and error using a supplied or generated ID. |
 | [Alert](src/components/ui/Alert.jsx) | Use `success` or `warning` for status messages. Use `error` for an error to announce immediately. |
 | [Card](src/components/ui/Card.jsx) | Use the default surface for a page panel or `variant="summary"` for a highlighted value. The caller provides the layout and content. |
 
@@ -124,6 +139,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Registration form tests](test/Register.test.jsx) use the real client with mocked HTTP responses to check submission, focus, errors, recovery and navigation. [Input tests](test/registration.test.js) cover email and password boundaries.
 - [API client tests](test/apiClient.test.js) exercise request formats, session changes, cancellation and errors with mocked fetch responses.
 - [Connection page tests](test/ApiCheck.test.jsx) cover the guest preview, pending and failed checks, token privacy and retry.
 - [Route tests](test/routes.test.jsx) open URLs with `MemoryRouter` and check navigation, focus, active links, draft retention and unknown addresses.
