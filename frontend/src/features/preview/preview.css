@@ -1,0 +1,60 @@
+@layer components {
+  .page-heading { @apply mb-5 flex flex-wrap items-center justify-between gap-2 fields:mb-7; }
+  .sample-label { @apply rounded-full border border-divider bg-surface px-3 py-1 text-xs font-bold text-muted; }
+  .page-intro { @apply mb-5 max-w-[65ch] text-muted; }
+  .goal-banner {
+    @apply relative isolate mb-5 overflow-hidden rounded-card bg-banner px-5 pt-6 fields:p-7 split:p-8;
+  }
+  .goal-banner img {
+    @apply absolute inset-x-0 bottom-0 -z-1 h-[154px] w-full object-cover object-right-bottom;
+    @apply fields:left-auto fields:h-full fields:w-[58%];
+    mask-image: linear-gradient(transparent, #000 28%);
+    @variant fields { mask-image: linear-gradient(to right, transparent, #000 38%); }
+  }
+  .goal-banner > div { @apply pb-[160px] fields:max-w-[55%] fields:pb-0; }
+  .goal-banner h2 { @apply mt-2 text-[clamp(1.38rem,2.25vw,1.9rem)] leading-tight font-bold tracking-[-0.04em]; }
+  .goal-meta { @apply mt-3 mb-6 flex flex-col gap-x-5 gap-y-1 text-sm text-banner-ink fields:flex-row fields:flex-wrap; }
+  .goal-meta span { @apply inline-flex items-center gap-1.5; }
+  .panel { @apply min-w-0 rounded-2xl border border-divider bg-surface shadow-xs; }
+  .panel h2 { @apply text-[1.2rem] font-bold tracking-[-0.035em]; }
+  .overview-panels { @apply grid grid-cols-1 gap-5 split:grid-cols-[1.4fr_1fr]; }
+  .panel-heading { @apply flex flex-wrap items-center justify-between gap-2 border-b border-divider px-5 py-4; }
+  .time-tag { @apply rounded-lg bg-summary px-2.5 py-1 text-xs font-bold text-muted; }
+  .exercise + .exercise { @apply border-t border-divider; }
+  .exercise summary {
+    @apply flex min-h-[88px] cursor-pointer list-none items-center gap-3 py-4 text-[0.95rem] hover:text-action;
+  }
+  .exercise summary::-webkit-details-marker { display: none; }
+  .exercise[open] .chevron { @apply rotate-180; }
+  .skill-icon { @apply grid size-10 shrink-0 place-items-center rounded-control bg-selected text-action; }
+  .skill-icon.react { @apply bg-violet-50 text-violet-700; }
+  .skill-icon.complete { @apply bg-emerald-50 text-success; }
+  .exercise-meta { @apply mt-1 block text-[0.83rem] text-muted; }
+  .exercise-check { @apply pb-5 text-sm leading-relaxed text-muted fields:pl-13; }
+  .next-day { @apply rounded-b-2xl border-t border-divider bg-canvas px-5 py-4 text-sm text-muted; }
+  .next-day strong { @apply text-ink; }
+  .metrics { @apply grid grow grid-cols-2 items-center gap-2 p-4; }
+  .metric { @apply grid justify-items-center text-center text-sm; }
+  .metric > span { @apply mt-1 text-[0.8rem] text-muted; }
+  .ring-plot {
+    @apply relative mb-3 grid w-full max-w-[102px] place-items-center text-2xl tracking-[-0.04em];
+  }
+  .ring-plot > * { grid-area: 1 / 1; }
+  .ring-plot svg { @apply w-full -rotate-90 fill-none stroke-action stroke-[8]; }
+  .ring-plot circle:first-child { @apply stroke-selected; }
+  .ring-plot circle:last-child { stroke-linecap: round; }
+  .ring-plot.green svg { @apply stroke-success; }
+  .ring-plot.green circle:first-child { @apply stroke-emerald-50; }
+  .panel-link {
+    @apply flex min-h-13 items-center justify-center gap-2 border-t border-divider;
+    @apply text-sm font-bold text-action hover:underline;
+  }
+  .preview-note { @apply mt-4 text-sm text-muted; }
+  .plan-days { @apply grid max-w-[760px] gap-4; }
+  .coverage-panel { @apply grid max-w-[820px] items-center gap-7 p-5 card:p-7 fields:grid-cols-[1fr_2fr]; }
+  .coverage-panel .ring-plot { @apply max-w-[138px] text-3xl; }
+  .skill-group { @apply mt-5; }
+  .skill-group h3 { @apply mb-2 text-sm font-bold; }
+  .skill-group ul { @apply flex flex-wrap gap-2; }
+  .skill-group li { @apply rounded-lg bg-summary px-3 py-1.5 text-sm text-banner-ink; }
+}

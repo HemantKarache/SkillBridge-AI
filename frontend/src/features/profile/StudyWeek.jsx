@@ -29,9 +29,8 @@ function WeekTotal({ minutes }) {
   );
 }
 
-export default function StudyWeek() {
-  const [role, setRole] = useState('');
-  const [daily, setDaily] = useState('60');
+export default function StudyWeek({ draft, onChange }) {
+  const { role, daily } = draft ?? { role: '', daily: '60' };
   const [copyStatus, setCopyStatus] = useState(null);
   const copyVersion = useRef(0);
 
@@ -45,13 +44,13 @@ export default function StudyWeek() {
   }
 
   function changeTime(value) {
-    setDaily(value);
+    onChange({ role, daily: value });
     clearCopy();
   }
 
   function reset() {
-    setRole('');
-    changeTime('60');
+    onChange(null);
+    clearCopy();
   }
 
   async function copyGoal(event) {
@@ -70,14 +69,13 @@ export default function StudyWeek() {
 
   return (
     <form
-      className="min-w-0 px-5 pt-8 pb-3 card:px-6.5 card:pt-7 card:pb-2.5
-                 split:px-[clamp(32px,4vw,54px)] split:pt-12 split:pb-6.5"
+      className="panel max-w-[620px] p-5 card:p-8"
       onSubmit={copyGoal}
       onReset={reset}
     >
-      <h1 className="text-page font-bold">Plan your study week</h1>
+      <h2 className="text-xl font-bold tracking-tight">Plan your study week</h2>
       <p className="mt-2.25 mb-5 text-muted card:mb-7">
-        Try it here. Your entries clear when you reload.
+        This draft stays in this tab until you reset or reload. It won’t change the sample plan.
       </p>
 
       <TextField
@@ -88,7 +86,7 @@ export default function StudyWeek() {
         maxLength={160}
         value={role}
         onChange={(event) => {
-          setRole(event.target.value);
+          onChange({ role: event.target.value, daily });
           clearCopy();
         }}
       />

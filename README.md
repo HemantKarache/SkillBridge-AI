@@ -11,7 +11,7 @@ SkillBridge AI helps students turn a software job description into a daily inter
 
 Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save.
 
-[Run the React preview](frontend/README.md) to see how many hours of study fit into a week and copy a goal. It runs locally without an account and clears your entries on reload. The separate HTML prototype below uses sample data.
+[Run the React preview](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload. These screens run independently of the backend. The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 

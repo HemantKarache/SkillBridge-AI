@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-This React 19 preview converts a daily time budget into seven days of practice. It runs independently of Spring Boot and MySQL. Entries stay in memory until you reset or reload the page. Copying a goal writes the summary to your clipboard.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The preview runs locally without Spring Boot or MySQL.
 
 ## Run locally
 
@@ -16,12 +16,30 @@ npm run dev
 
 Open [the development server](http://127.0.0.1:5173/). Stop it with **Ctrl+C**. To inspect the production build in `dist/`, run `npm run preview` and open [the preview server](http://127.0.0.1:4173/).
 
+## Explore the routes
+
+| Address | Page | What to try |
+| --- | --- | --- |
+| `/` | Overview | Open an exercise and compare plan progress (2 of 5) with skill coverage (3 of 6). |
+| `/plan` | Study plan | Open any exercise to see its completion check. |
+| `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
+| `/job` | Target job | Choose **Try this study goal** to start a draft with the example role and 120 minutes per day. If you already have a draft, choose **Open my draft** to return to it. |
+| `/profile` | My profile | Edit the weekly goal, copy the summary or reset the form. |
+| `/login`, `/register` | Sign in, Create account | Switch between the account previews or return to the workspace. These pages do not accept credentials or call the API. |
+| Other paths | Page not found | Choose **Back to overview** to recover from an unknown address. |
+
+The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing your own draft leaves the example unchanged. The draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting or reloading clears it. Text you copy stays on your clipboard.
+
+For deployment, configure the web server to serve `index.html` for frontend navigation requests such as `/plan` so direct links and reloads work. Keep static files and `/api/` requests outside this fallback. The in-app error page handles unknown frontend paths. It does not set the HTTP response status.
+
 ## Check the interaction
 
-1. Enter **Java Developer** and choose **90 min**. The weekly total should read **10 hours 30 min**.
-2. Choose **Copy study goal** and paste the text into a note. If copying is unavailable, the page displays a warning. Tab to the read-only text box to select the summary and copy it manually.
-3. Enter **0**. The preview should show a validation message and disable copying.
-4. Choose **Reset**. The role should clear and the weekly total should return to **7 hours**.
+1. From **Overview**, choose **View study plan**. Check the address, page title and highlighted destination. Use Back and Forward, then reload on `/plan`.
+2. Go to **My profile**, enter **Java Developer** and choose **90 min**. The weekly total should read **10 hours 30 min**. Visit **Target job** and choose **Open my draft**. The role and time should still be there.
+3. Choose **Copy study goal** and paste the text into a note. If copying is unavailable, the page displays a warning. Tab to the read-only text box to select the summary and copy it manually.
+4. Enter **0**. The preview should show a validation message and disable copying.
+5. Choose **Reset**. The role should clear and the weekly total should return to **7 hours**.
+6. Open `/wrong/path` in the address bar. Check that **Back to overview** works.
 
 ## Design system
 
@@ -29,7 +47,7 @@ The [Vite plugin](vite.config.js) compiles Tailwind CSS 4 when you run the devel
 
 - [theme.css](src/styles/theme.css) names the colours, type sizes, spacing, corners, shadow and breakpoints from the [visual guide](../docs/design/SkillBridge-AI-UI-UX-Design.md). For example, `--color-action` supplies the blue used by `bg-action`, `text-action` and `border-action`.
 - [controls.css](src/styles/controls.css) styles the shared buttons and fields. State styles follow `disabled`, `aria-invalid` and `aria-pressed` on the controls.
-- [App.css](src/app/App.css) positions the preview and bridge. Keep layout rules for individual screens with those screens. Use complete utility names in JSX so Tailwind can find them at build time.
+- [App.css](src/app/App.css) positions the workspace navigation and the account layout. [preview.css](src/features/preview/preview.css) styles the sample pages. Keep layout rules for individual screens with those screens. Use complete utility names in JSX so Tailwind can find them at build time.
 
 ### Check the layout
 
@@ -37,10 +55,13 @@ Resize the browser at its default zoom. The phone layout applies first. Each pre
 
 | Width | What to check |
 | --- | --- |
-| 320–350 px | The four time buttons form two rows. The form fits without horizontal scrolling. |
-| 351–400 px | All four time buttons fit on one row. |
-| 401–800 px | The `card:` styles add a border and shadow. The illustration stays hidden. |
-| 801 px and above | The `split:` styles show the bridge beside the form. |
+| 320–350 px | The four time presets on My profile form two rows. The form fits without horizontal scrolling. |
+| 351 px and above | All four time presets fit on one row. |
+| Up to 650 px | The deadline and daily time stack above the bridge. |
+| Up to 800 px | Exercises appear above progress. The account pages hide the illustration. |
+| 801 px and above | Exercises and progress sit side by side. The account pages show the bridge. |
+| Up to 1,010 px | Five short links sit in the bottom bar. Scroll down to reach the last control above the bar. |
+| 1,011 px and above | The workspace has a fixed left sidebar with full labels. |
 
 Tab through the fields and buttons. Each focused control should have a visible outline. Select **90 min** with the keyboard and confirm the selection and total change together. Enter **0** and check that the field shows a red border and an error message. Copying should be disabled until the value is valid.
 
@@ -65,6 +86,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Route tests](test/routes.test.jsx) open URLs with `MemoryRouter` and check navigation, focus, active links, draft retention and unknown addresses.
 - [Shared control tests](test/ui.test.jsx) check keyboard activation, field labels, error descriptions, disabled buttons and messages.
 - [Preview tests](test/StudyWeek.test.jsx) exercise the form with Vitest and React Testing Library in jsdom. A simulated clipboard covers success, permission denial and delayed completion without changing your clipboard.
 - [Study time tests](test/studyTime.test.js) cover the calculations and validation rules.
@@ -73,8 +95,10 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 
 ## Follow the code
 
-- [main.jsx](src/main.jsx) mounts [App](src/app/App.jsx) in the HTML page.
-- [StudyWeek](src/features/profile/StudyWeek.jsx) stores the form values in React state. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.
+- [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also holds the editable study draft, sets the tab title and focuses the new page heading on navigation.
+- [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
+- [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
+- [StudyWeek](src/features/profile/StudyWeek.jsx) receives the draft and reports edits to its parent. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.
 - [studyTime.js](src/features/profile/studyTime.js) handles input validation, durations and copy text.
 
 The bridge and logo come from the [SkillBridge AI prototype](../docs/design/SkillBridge-AI-UI-Prototype.html). DM Sans is served locally under the [SIL Open Font License](public/fonts/OFL.txt).

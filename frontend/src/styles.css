@@ -2,6 +2,7 @@
 @import "./styles/theme.css";
 @import "./styles/controls.css";
 @import "./app/App.css";
+@import "./features/preview/preview.css";
 
 @font-face {
   font-family: "DM Sans";

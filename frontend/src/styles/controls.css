@@ -27,4 +27,8 @@
     @apply flex items-center justify-center gap-2.25 border-action bg-action text-surface;
     @apply enabled:hover:bg-action-hover;
   }
+
+  a.button-primary {
+    @apply hover:bg-action-hover;
+  }
 }
