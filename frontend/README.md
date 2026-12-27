@@ -16,6 +16,43 @@ npm run dev
 
 Open [the development server](http://127.0.0.1:5173/). Stop it with **Ctrl+C**. To inspect the production build in `dist/`, run `npm run preview` and open [the preview server](http://127.0.0.1:4173/).
 
+## Check the API connection
+
+The guest workspace still runs on its own. The [development check](src/api/ApiCheck.jsx) makes requests only when you choose **Check connection**.
+
+1. In one terminal, [start the development API](../docs/SkillBridge-AI-Backend-Setup.md#start-the-server) with your configured local MySQL instance. Leave Spring Boot running on port 8080.
+2. In another terminal, run `npm run dev` from `frontend/` and open [the connection check](http://127.0.0.1:5173/dev/api).
+3. Choose **Check connection**. **Reach the SkillBridge API** checks for the application's name and `UP` status from `GET /api/health`. **Get a CSRF token** verifies the response from `GET /api/csrf` without displaying the value. This can create a browser session. It never registers a student or submits a form.
+4. If the first check fails, verify that the backend is running on `127.0.0.1:8080`. If only the second fails, check the [CSRF contract](../docs/SkillBridge-AI-Backend-Setup.md#browser-security). Choose **Try again** after correcting the problem. Keep network headers, tokens and cookies out of screenshots.
+5. Both checks passing confirms API reachability and token retrieval. To test a protected write, use the backend's [session tests](../docs/SkillBridge-AI-Backend-Setup.md#run-the-session-tests). The sign-in and registration screens remain previews.
+
+[The Vite configuration](vite.config.js) forwards requests under `/api/` to `http://127.0.0.1:8080` without changing the path. Use the same host throughout development. The proxy applies to both `npm run dev` and `npm run preview`. The diagnostic page is development-only and shows **Page not found** in the production build.
+
+On deployment, serve the app and API on one HTTPS origin. Route `/api/` to Spring Boot before the frontend fallback. Vite's proxy does not ship with the built files. Keep database passwords in the backend environment.
+
+### How the client works
+
+[createApiClient](src/api/client.js) creates a client for one application instance. Share that instance across connected features. The diagnostic page creates a separate instance per check so it always exercises the network.
+
+| Method | Request |
+| --- | --- |
+| `health()`, `prepare()` | Check the API and obtain the session's CSRF token respectively. Preparation returns no token to the caller. |
+| `register({ email, password })` | `POST /api/accounts` returns a student ID. Registration does not log the student in. |
+| `signIn({ email, password })`, `getSession()`, `signOut()` | `POST`, `GET` and `DELETE /api/session`. Logout returns no body. |
+| `getProfile()`, `saveProfile(profile)` | `GET` and `PUT /api/me/profile`. Save education, skills and the last `profileRev`. |
+| `getGoal()`, `saveGoal(goal)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
+
+Call `prepare()` at the start of a connected session. A write also prepares the token if needed. Concurrent callers share one pending request. The browser manages the HttpOnly cookie and the client keeps the token in memory. It sends the token in `X-CSRF-TOKEN` only for POST, PUT and DELETE. Successful sign-in and sign-out start a fresh token request. If that request fails, the next write tries to obtain a token again.
+
+[ApiError](src/api/http.js) carries a code, an HTTP status when available and recognised field names for invalid goals. The client never replays a write automatically.
+
+- For `AUTHENTICATION_REQUIRED`, clear private data and ask the student to sign in. For `INVALID_CREDENTIALS`, let them correct the sign-in form.
+- For `INVALID_CSRF_TOKEN`, keep the draft. The next explicit submission obtains a fresh token.
+- For `PROFILE_CONFLICT` or `GOAL_CONFLICT`, reload the saved version and let the student compare it with their edits.
+- For `TIMEOUT` or `NETWORK_ERROR` after a write, check the saved state before retrying. A lost response does not tell you whether the server saved the request.
+- For `SESSION_BUSY`, allow the current write or session transition to finish. The client never queues a write across an account change.
+- To cancel a read, supply an `AbortSignal` as its argument and ignore `CANCELLED` after navigation.
+
 ## Explore the routes
 
 | Address | Page | What to try |
@@ -26,6 +63,7 @@ Open [the development server](http://127.0.0.1:5173/). Stop it with **Ctrl+C**. 
 | `/job` | Target job | Choose **Try this study goal** to start a draft with the example role and 120 minutes per day. If you already have a draft, choose **Open my draft** to return to it. |
 | `/profile` | My profile | Edit the weekly goal, copy the summary or reset the form. |
 | `/login`, `/register` | Sign in, Create account | Switch between the account previews or return to the workspace. These pages do not accept credentials or call the API. |
+| `/dev/api` (development only) | API connection | [Check the API connection](#check-the-api-connection) without entering credentials. |
 | Other paths | Page not found | Choose **Back to overview** to recover from an unknown address. |
 
 The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing your own draft leaves the example unchanged. The draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting or reloading clears it. Text you copy stays on your clipboard.
@@ -86,6 +124,8 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [API client tests](test/apiClient.test.js) exercise request formats, session changes, cancellation and errors with mocked fetch responses.
+- [Connection page tests](test/ApiCheck.test.jsx) cover the guest preview, pending and failed checks, token privacy and retry.
 - [Route tests](test/routes.test.jsx) open URLs with `MemoryRouter` and check navigation, focus, active links, draft retention and unknown addresses.
 - [Shared control tests](test/ui.test.jsx) check keyboard activation, field labels, error descriptions, disabled buttons and messages.
 - [Preview tests](test/StudyWeek.test.jsx) exercise the form with Vitest and React Testing Library in jsdom. A simulated clipboard covers success, permission denial and delayed completion without changing your clipboard.

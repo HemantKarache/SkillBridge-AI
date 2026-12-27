@@ -1,0 +1,120 @@
+import { ApiError, request } from './http.js';
+
+function checked(data, valid) {
+  if (!valid) throw new ApiError('INVALID_RESPONSE');
+  return data;
+}
+
+function student(data) {
+  const { studentId } = data;
+  return checked({ studentId }, Number.isSafeInteger(studentId) && studentId > 0);
+}
+
+function revision(value) {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function profile({ education, skills, profileRev, skillRev }) {
+  return checked({ education, skills, profileRev, skillRev },
+    (education === null || typeof education === 'string') &&
+    Array.isArray(skills) && skills.every((skill) => typeof skill === 'string') &&
+    revision(profileRev) && revision(skillRev));
+}
+
+function goal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) {
+  const fields = [targetRole, deadline, dailyMinutes, timeZone];
+  const valid = goalRev === 0
+    ? fields.every((value) => value === null)
+    : revision(goalRev) && [targetRole, deadline, timeZone].every((value) => typeof value === 'string')
+      && Number.isInteger(dailyMinutes) && dailyMinutes >= 1 && dailyMinutes <= 1440;
+  return checked({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, valid);
+}
+
+async function loadToken() {
+  const { headerName, token } = await request('csrf');
+  // The backend uses a single header. Never turn arbitrary server data into header names.
+  if (headerName !== 'X-CSRF-TOKEN' || typeof token !== 'string' || !/^[!-~]+$/.test(token)) {
+    throw new ApiError('INVALID_RESPONSE');
+  }
+  return token;
+}
+
+export function createApiClient() {
+  // Share both the pending GET and its result. Never expose the token to a component.
+  let csrf;
+  let writes = 0;
+  let changingSession = false;
+
+  function tokenForSession() {
+    if (!csrf) {
+      const pending = loadToken().catch((error) => {
+        if (csrf === pending) csrf = undefined;
+        throw error;
+      });
+      csrf = pending;
+    }
+    return csrf;
+  }
+
+  async function prepare() {
+    await tokenForSession();
+  }
+
+  async function read(path, signal) {
+    const current = csrf;
+    try {
+      return await request(path, { signal });
+    } catch (error) {
+      if (error.status === 401 && csrf === current) csrf = undefined;
+      throw error;
+    }
+  }
+
+  async function write(method, path, payload, expected = 200) {
+    const transition = path === 'session';
+    // Never queue an edit to be sent later under a different account.
+    if (changingSession || (transition && writes > 0)) throw new ApiError('SESSION_BUSY');
+    const body = JSON.stringify(payload);
+    writes++;
+    if (transition) changingSession = true;
+    const current = tokenForSession();
+    try {
+      const token = await current;
+      const data = await request(path, { method, token, body, expected });
+      if (transition) {
+        csrf = undefined;
+        // The session change already succeeded. A failed refresh must not undo that
+        // result. The next explicit write can try to obtain a token again.
+        void prepare().catch(() => {});
+      }
+      return data;
+    } catch (error) {
+      if (csrf === current && (transition || error.status === 401 || error.status === 403)) {
+        csrf = undefined;
+      }
+      throw error;
+    } finally {
+      writes--;
+      if (transition) changingSession = false;
+    }
+  }
+
+  return {
+    prepare,
+    async health(signal) {
+      const data = await read('health', signal);
+      return checked(data, data.application === 'SkillBridge AI' && data.status === 'UP');
+    },
+    register: ({ email, password }) => write('POST', 'accounts', { email, password }, 201).then(student),
+    signIn: ({ email, password }) => write('POST', 'session', { email, password }).then(student),
+    signOut: () => write('DELETE', 'session', undefined, 204),
+    getSession: (signal) => read('session', signal).then(student),
+    getProfile: (signal) => read('me/profile', signal).then(profile),
+    saveProfile: ({ education, skills, profileRev }) =>
+      write('PUT', 'me/profile', { education, skills, profileRev }).then(profile),
+    getGoal: (signal) => read('me/goal', signal).then(goal),
+    saveGoal: ({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) =>
+      write('PUT', 'me/goal', { targetRole, deadline, dailyMinutes, timeZone, goalRev },
+        goalRev === 0 ? 201 : 200).then(goal),
+  };
+}
