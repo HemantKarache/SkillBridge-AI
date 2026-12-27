@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
+import ApiCheck from '../api/ApiCheck.jsx';
 import Profile from '../features/profile/Profile.jsx';
 import { Overview, SkillGaps, StudyPlan, TargetJob } from '../features/preview/WorkspacePages.jsx';
 import { AccountLayout, AccountPreview, NotFound, WorkspaceLayout } from './Layouts.jsx';
@@ -40,6 +41,7 @@ export default function App() {
         <Route element={<AccountLayout />}>
           <Route path="login" element={<AccountPreview />} />
           <Route path="register" element={<AccountPreview register />} />
+          {import.meta.env.DEV && <Route path="dev/api" element={<ApiCheck />} />}
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
