@@ -20,7 +20,7 @@
     line-height: 1.11;
   }
 
-  /* Leave the illustration room below the text, including when the form grows. */
+  /* Leave the illustration room below the text, including when the text wraps. */
   .welcome::after {
     @apply hidden h-[246px] split:block;
     content: "";
@@ -30,5 +30,60 @@
     @apply absolute bottom-0 left-0 hidden h-[270px] w-full object-cover split:block;
     object-position: 79% bottom;
     mask-image: linear-gradient(transparent, #000 12%);
+  }
+
+  .brand {
+    @apply inline-flex items-center gap-2 text-xl font-bold tracking-[-0.055em] text-ink;
+  }
+  .brand span {
+    @apply rounded-md bg-badge px-1.25 py-0.75 text-xs tracking-normal text-action;
+  }
+  .eyebrow { @apply text-[0.72rem] font-bold tracking-[0.14em] text-action uppercase; }
+  .text-link, .preview-note a {
+    @apply inline-flex min-h-tap items-center gap-2 font-bold text-action hover:underline;
+  }
+  .account-body {
+    @apply flex flex-col justify-center gap-5 p-6 card:p-9 split:p-14;
+  }
+  .account-body h1, .workspace h1 { @apply text-page font-bold; }
+  h1[tabindex="-1"]:focus { outline: none; }
+
+  .skip-link {
+    @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-40;
+    @apply focus:rounded-control focus:bg-surface focus:p-3 focus:text-action;
+  }
+  .workspace { @apply min-h-svh wide:pl-[244px]; }
+  .sidebar {
+    @apply flex items-center justify-between border-b border-divider bg-surface px-4 py-2.5;
+    @apply wide:fixed wide:inset-y-0 wide:left-0 wide:w-[244px] wide:flex-col wide:items-stretch;
+    @apply wide:justify-start wide:overflow-y-auto wide:border-r wide:border-b-0 wide:px-4 wide:py-7;
+  }
+  .sidebar .brand { @apply wide:mx-3; }
+  .sidebar .brand img { @apply size-8 wide:size-9; }
+  .nav-label { @apply mt-11 mb-3 ml-4 hidden text-muted wide:block; }
+  .destinations {
+    @apply fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-divider bg-surface px-1 pt-1;
+    @apply wide:static wide:grid-cols-1 wide:gap-1.5 wide:border-none wide:p-0;
+    padding-bottom: calc(0.25rem + env(safe-area-inset-bottom));
+  }
+  .destination {
+    @apply flex min-h-14 flex-col items-center justify-center gap-1 rounded-control;
+    @apply text-[0.72rem] font-bold text-muted hover:bg-canvas;
+    @apply wide:min-h-12 wide:flex-row wide:justify-start wide:gap-3 wide:px-4 wide:text-[0.95rem];
+  }
+  .destination[aria-current="page"] { @apply bg-selected text-action; }
+  .destination:focus-visible { outline-offset: -3px; }
+  .account-link {
+    @apply flex items-center gap-3 text-sm text-muted wide:mt-auto wide:border-t wide:border-divider;
+    @apply wide:px-3 wide:pt-5;
+  }
+  .account-link a { @apply flex min-h-tap items-center gap-1.5 font-bold text-action hover:underline; }
+  .workspace-content {
+    @apply mx-auto w-full max-w-[1200px] px-4 pt-6 fields:px-7 fields:pt-8 wide:px-10 wide:py-10;
+  }
+  .workspace-content:focus { outline: none; }
+  @media (width < 1011px) {
+    .workspace-content { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+    html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
   }
 }

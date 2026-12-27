@@ -1,3 +1,4 @@
+import { MemoryRouter } from 'react-router';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, test, vi } from 'vitest';
@@ -5,7 +6,7 @@ import App from '../src/app/App.jsx';
 
 function openPreview() {
   const user = userEvent.setup();
-  render(<App />);
+  render(<MemoryRouter initialEntries={['/profile']}><App /></MemoryRouter>);
   return {
     user,
     role: screen.getByRole('textbox', { name: 'Target role (optional)' }),

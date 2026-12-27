@@ -1,29 +1,48 @@
-import bridge from '../assets/bridge.svg';
-import Card from '../components/ui/Card.jsx';
-import StudyWeek from '../features/profile/StudyWeek.jsx';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Route, Routes, useLocation } from 'react-router';
+import Profile from '../features/profile/Profile.jsx';
+import { Overview, SkillGaps, StudyPlan, TargetJob } from '../features/preview/WorkspacePages.jsx';
+import { AccountLayout, AccountPreview, NotFound, WorkspaceLayout } from './Layouts.jsx';
+
+function RouteEffects() {
+  const { pathname } = useLocation();
+  const previousPath = useRef(pathname);
+
+  useLayoutEffect(() => {
+    const heading = document.querySelector('main h1');
+    if (!heading) return;
+    document.title = `${heading.textContent} · SkillBridge AI`;
+    if (previousPath.current !== pathname) {
+      previousPath.current = pathname;
+      window.scrollTo(0, 0);
+      heading.focus({ preventScroll: true });
+    }
+  }, [pathname]);
+
+  return null;
+}
 
 export default function App() {
+  // The preview draft survives route changes in this tab. Reloading clears it.
+  const [draft, setDraft] = useState(null);
+
   return (
-    <main className="preview-page">
-      <Card className="preview-card">
-        <header className="welcome">
-          <div className="flex items-center gap-2.25 text-[1.4rem] font-bold tracking-[-0.055em]">
-            <img src="/mark.svg" width="38" height="38" alt="" />
-            SkillBridge
-            <span className="rounded-md bg-badge px-1.25 py-0.75 text-[0.8rem] tracking-normal text-action">
-              AI
-            </span>
-          </div>
-          <div className="relative z-1 mt-11.5 mb-5.5 hidden split:block">
-            <p className="welcome-title">A study plan built around your time.</p>
-            <p className="mt-4 max-w-[35ch] text-[1.05rem] text-banner-ink">
-              Try different daily study times to see how much practice fits into a week.
-            </p>
-          </div>
-          <img className="bridge" src={bridge} width="720" height="270" alt="" />
-        </header>
-        <StudyWeek />
-      </Card>
-    </main>
+    <>
+      <RouteEffects />
+      <Routes>
+        <Route element={<WorkspaceLayout />}>
+          <Route index element={<Overview />} />
+          <Route path="plan" element={<StudyPlan />} />
+          <Route path="gaps" element={<SkillGaps />} />
+          <Route path="job" element={<TargetJob hasDraft={draft !== null} onStart={setDraft} />} />
+          <Route path="profile" element={<Profile draft={draft} onChange={setDraft} />} />
+        </Route>
+        <Route element={<AccountLayout />}>
+          <Route path="login" element={<AccountPreview />} />
+          <Route path="register" element={<AccountPreview register />} />
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </>
   );
 }
