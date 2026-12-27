@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 
 import io.github.hemantkarache.skillbridge.identity.Account;
 import jakarta.persistence.Column;
@@ -59,17 +60,25 @@ public class StudyGoal {
 
 	/** Validate the full proposal before changing any field on a managed entity. */
 	public void revise(String targetRole, LocalDate deadline, int dailyMinutes, String timeZone, Clock clock) {
-		String role = validateRole(targetRole);
-		ZoneId zone = validateZone(timeZone);
-		if (deadline == null || deadline.getYear() < 1000 || deadline.getYear() > 9999) {
-			throw new IllegalArgumentException("A valid study deadline is required");
+		var invalid = new ArrayList<String>();
+		String role = targetRole == null ? "" : targetRole.strip();
+		if (!validRole(role)) {
+			invalid.add("targetRole");
 		}
-		if (deadline.isBefore(LocalDate.ofInstant(clock.instant(), zone))) {
-			throw new IllegalArgumentException("Deadline must be today or later in the student's time zone");
+		ZoneId zone = parseZone(timeZone);
+		if (zone == null) {
+			invalid.add("timeZone");
 		}
-		// Check the original int before narrowing to the SMALLINT column.
+		// Never guess the student's local date when the proposed zone is invalid.
+		if (deadline == null || deadline.getYear() < 1000 || deadline.getYear() > 9999
+				|| (zone != null && deadline.isBefore(LocalDate.ofInstant(clock.instant(), zone)))) {
+			invalid.add("deadline");
+		}
 		if (dailyMinutes < 1 || dailyMinutes > 1440) {
-			throw new IllegalArgumentException("Daily minutes must be between 1 and 1440");
+			invalid.add("dailyMinutes");
+		}
+		if (!invalid.isEmpty()) {
+			throw new InvalidStudyGoal(invalid);
 		}
 
 		if (role.equals(this.targetRole) && deadline.equals(this.deadline)
@@ -85,25 +94,21 @@ public class StudyGoal {
 		this.timeZone = zone.getId();
 	}
 
-	private static String validateRole(String input) {
-		String role = input == null ? "" : input.strip();
-		if (role.codePoints().allMatch(c -> Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFEFF')) {
-			throw new IllegalArgumentException("Target role is required");
-		}
-		if (role.codePointCount(0, role.length()) > 160) {
-			throw new IllegalArgumentException("Target role exceeds 160 characters");
-		}
-		return role;
+	private static boolean validRole(String role) {
+		return role.codePointCount(0, role.length()) <= 160
+				&& role.codePoints().anyMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != '\uFEFF')
+				&& role.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE
+						|| c == '\u2028' || c == '\u2029');
 	}
 
-	private static ZoneId validateZone(String input) {
+	private static ZoneId parseZone(String input) {
 		if (input == null || input.isBlank() || input.length() > 64) {
-			throw new IllegalArgumentException("A time zone of up to 64 characters is required");
+			return null;
 		}
 		try {
 			return ZoneId.of(input);
 		} catch (DateTimeException ex) {
-			throw new IllegalArgumentException("Unknown time zone", ex);
+			return null;
 		}
 	}
 
