@@ -1,10 +1,11 @@
 import bridge from '../assets/bridge.svg';
+import Card from '../components/ui/Card.jsx';
 import StudyWeek from '../features/profile/StudyWeek.jsx';
 
 export default function App() {
   return (
     <main className="preview-page">
-      <div className="preview-card">
+      <Card className="preview-card">
         <header className="welcome">
           <div className="flex items-center gap-2.25 text-[1.4rem] font-bold tracking-[-0.055em]">
             <img src="/mark.svg" width="38" height="38" alt="" />
@@ -22,7 +23,7 @@ export default function App() {
           <img className="bridge" src={bridge} width="720" height="270" alt="" />
         </header>
         <StudyWeek />
-      </div>
+      </Card>
     </main>
   );
 }

@@ -12,19 +12,19 @@
   .button {
     @apply min-h-tap min-w-0 w-full rounded-control border px-2 py-2.25;
     @apply cursor-pointer font-bold text-button;
+    @apply disabled:cursor-default disabled:border-transparent disabled:bg-disabled disabled:text-disabled-ink;
   }
 
   .button-secondary {
-    @apply border-control bg-surface hover:border-action hover:bg-canvas;
+    @apply border-control bg-surface enabled:hover:border-action enabled:hover:bg-canvas;
   }
 
-  .button-secondary[aria-pressed="true"] {
+  .button-secondary:enabled[aria-pressed="true"] {
     @apply border-action text-action bg-selected inset-ring-1 inset-ring-action;
   }
 
   .button-primary {
     @apply flex items-center justify-center gap-2.25 border-action bg-action text-surface;
     @apply enabled:hover:bg-action-hover;
-    @apply disabled:cursor-default disabled:border-transparent disabled:bg-disabled disabled:text-disabled-ink;
   }
 }
