@@ -5,6 +5,7 @@ export default function TextField({
   id,
   label,
   optional = false,
+  hideLabel = false,
   unit,
   endAction,
   error,
@@ -21,7 +22,7 @@ export default function TextField({
 
   return (
     <>
-      <label className="field-label" htmlFor={fieldId}>
+      <label className={hideLabel ? 'sr-only' : 'field-label'} htmlFor={fieldId}>
         {label} {optional && <span className="font-normal text-muted">(optional)</span>}
       </label>
       <div className="relative">

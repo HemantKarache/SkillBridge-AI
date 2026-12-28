@@ -85,7 +85,12 @@ export function createApiClient() {
     return session;
   }
 
-  async function write(method, path, payload, expected = 200) {
+  async function checkOwner(owner, signal) {
+    const { studentId } = await getSession(signal);
+    if (studentId !== owner) throw new ApiError('SESSION_CHANGED');
+  }
+
+  async function write(method, path, payload, expected = 200, owner) {
     const transition = path === 'session';
     // Never queue an edit to be sent later under a different account.
     if (changingSession || (transition && writes > 0)) throw new ApiError('SESSION_BUSY');
@@ -95,6 +100,9 @@ export function createApiClient() {
     const current = tokenForSession();
     try {
       const token = await current;
+      // Verify the browser identity after obtaining the token. A tab switch
+      // must never send a previous student's draft with a new student's token.
+      if (owner !== undefined) await checkOwner(owner);
       const data = await request(path, { method, token, body, expected });
       if (transition) {
         const session = method === 'POST' ? student(data) : undefined;
@@ -127,9 +135,13 @@ export function createApiClient() {
     signIn: ({ email, password }) => write('POST', 'session', { email, password }),
     signOut: () => write('DELETE', 'session', undefined, 204),
     getSession,
-    getProfile: (signal) => read('me/profile', signal).then(profile),
-    saveProfile: ({ education, skills, profileRev }) =>
-      write('PUT', 'me/profile', { education, skills, profileRev }).then(profile),
+    async getProfile(signal, owner) {
+      const result = profile(await read('me/profile', signal));
+      if (owner !== undefined) await checkOwner(owner, signal);
+      return result;
+    },
+    saveProfile: ({ education, skills, profileRev }, owner) =>
+      write('PUT', 'me/profile', { education, skills, profileRev }, 200, owner).then(profile),
     getGoal: (signal) => read('me/goal', signal).then(goal),
     saveGoal: ({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) =>
       write('PUT', 'me/goal', { targetRole, deadline, dailyMinutes, timeZone, goalRev },
