@@ -1,4 +1,5 @@
 import { isCalendarDate } from '../calendar.js';
+import { skillKey } from '../features/profile/profileRules.js';
 import { ApiError, request } from './http.js';
 
 function checked(data, valid) {
@@ -48,6 +49,29 @@ function suggestions({ skills }, text) {
     previousEnd = end;
     return checked({ name, start, end }, valid);
   });
+}
+
+function confirmedJob({ description, skills, jobRev }) {
+  const empty = jobRev === 0;
+  checked(jobRev, revision(jobRev) && Array.isArray(skills) && (empty
+    ? description === null && skills.length === 0
+    : typeof description === 'string' && description.trim() && [...description].length <= 20_000
+      && skills.length > 0 && skills.length <= 100));
+  const keys = new Set();
+  let cursor = 0;
+  const reviewed = skills.map((item) => {
+    const { name, importance, start, end } = item ?? {};
+    const category = importance === 'REQUIRED' ? 'Required' : importance === 'PREFERRED' ? 'Preferred' : null;
+    checked(name, category && typeof name === 'string' && name.trim() && [...name].length <= 160
+      && !keys.has(skillKey(name)));
+    keys.add(skillKey(name));
+    if (start === null && end === null) return { name, category };
+    checked(start, Number.isInteger(start) && Number.isInteger(end)
+      && cursor <= start && start < end && end <= description.length);
+    cursor = end;
+    return { name, category, start, end };
+  });
+  return { description, skills: reviewed, jobRev };
 }
 
 async function loadToken() {
@@ -166,6 +190,16 @@ export function createApiClient() {
     getProfile: (signal, owner) => readOwned('me/profile', profile, signal, owner),
     saveProfile: ({ education, skills, profileRev }, owner) =>
       write('PUT', 'me/profile', { education, skills, profileRev }, 200, owner).then(profile),
+    getJob: (signal, owner) => readOwned('me/job', confirmedJob, signal, owner),
+    async confirmJob({ description, skills, jobRev }, owner) {
+      if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');
+      const payload = {
+        description, jobRev,
+        skills: skills.map(({ name, category }) => ({ name, importance: category.toUpperCase() })),
+      };
+      const result = confirmedJob(await write('PUT', 'me/job', payload, jobRev === 0 ? 201 : 200, owner));
+      return checked(result, result.jobRev > 0 && (result.jobRev === jobRev || result.jobRev === jobRev + 1));
+    },
     async suggestSkills(description, owner, signal) {
       if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');
       const data = await write('POST', 'me/job/suggestions', { description }, 200, owner, signal);

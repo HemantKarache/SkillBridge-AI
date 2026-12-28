@@ -5,7 +5,7 @@ import Button from '../../components/ui/Button.jsx';
 import TextField from '../../components/ui/TextField.jsx';
 import { updateSkill } from '../profile/profileRules.js';
 
-function CopyList({ skills }) {
+export function CopyList({ skills }) {
   const [result, setResult] = useState('');
   const remaining = skills.filter((s) => !s.category).length;
   const summary = ['Required', 'Preferred'].map((category) => {
@@ -28,7 +28,7 @@ function CopyList({ skills }) {
         {remaining ? 'Choose a category for each skill to copy the list.'
           : result === 'done' ? 'Requirements copied.' : 'Your list is ready to copy.'}
       </p>
-      <Button disabled={Boolean(remaining)} onClick={copy}>
+      <Button variant="secondary" className="flex items-center justify-center gap-2" disabled={Boolean(remaining)} onClick={copy}>
         <Copy size={17} aria-hidden="true" /> Copy requirements
       </Button>
       {result === 'manual' && (
@@ -42,25 +42,22 @@ function CopyList({ skills }) {
 }
 
 export default function SkillReview({ review, onChange }) {
-  const { skills, input } = review;
-  const [error, setError] = useState('');
-  const [note, setNote] = useState('');
+  const { skills, input, error = '', note = '' } = review;
   const field = useRef(null);
   const selectors = useRef([]);
 
   function update(changes, message = '') {
-    setError('');
-    setNote(message);
-    onChange({ ...review, ...changes });
+    onChange({ ...review, error: '', note: message, ...changes });
   }
 
   function add(event) {
     event.preventDefault();
     const names = skills.map((s) => s.name);
-    const result = updateSkill(names, input);
+    const result = /[^\s\p{Cf}\u001c-\u001f]/u.test(input)
+      ? updateSkill(names, input)
+      : { error: 'Enter a visible skill name.' };
     if (result.error || result.skills === names) {
-      setNote('');
-      setError(result.error || result.note);
+      update({ error: result.error || result.note });
       field.current.focus();
       return;
     }
@@ -117,9 +114,9 @@ export default function SkillReview({ review, onChange }) {
         </div>
         <span role="status" className="sr-only">{note}</span>
       </form>
-      {skills.length > 0 && (input.trim()
-        ? <p className="mt-5 text-sm text-muted">Choose Add or clear the skill name before copying.</p>
-        : <CopyList key={JSON.stringify(skills)} skills={skills} />)}
+      {skills.length > 0 && input.trim() && (
+        <p className="mt-4 text-sm text-muted">Choose Add or clear the skill name before confirming.</p>
+      )}
     </>
   );
 }

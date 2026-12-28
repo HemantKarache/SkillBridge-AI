@@ -28,6 +28,7 @@ beforeEach(() => {
     if (path === '/api/session') return identity();
     if (path === '/api/csrf') return csrf();
     if (path === '/api/me/profile') return (options.method === 'GET' ? profileRead : profileWrite)(options);
+    if (path === '/api/me/job') return Response.json({ description: null, skills: [], jobRev: 0 });
     if (path === '/api/me/goal') return (options.method === 'GET' ? read : write)(options);
     throw new Error('Unexpected call');
   });

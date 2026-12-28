@@ -24,15 +24,15 @@ class DatabaseIntegrationTest {
 
 		assertThat(jdbc.queryForList("""
 				SELECT script FROM flyway_schema_history
-				WHERE version = '1' AND success = 1
+				WHERE version IN ('1', '2') AND success = 1 ORDER BY installed_rank
 				""", String.class))
-				.containsExactly("V1__create_student_tables.sql");
+				.containsExactly("V1__create_student_tables.sql", "V2__create_confirmed_jobs.sql");
 
 		assertThat(jdbc.queryForList("""
 				SELECT table_name FROM information_schema.tables
 				WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'
 				""", String.class))
-				.contains("accounts", "profiles", "profile_skills", "study_goals");
+				.contains("accounts", "profiles", "profile_skills", "study_goals", "target_jobs", "job_skills");
 	}
 
 }

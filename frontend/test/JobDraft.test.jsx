@@ -7,16 +7,33 @@ import App from '../src/app/App.jsx';
 const posting = 'React.js, React and SQL';
 const matches = [{ name: 'React', start: 0, end: 8 }, { name: 'SQL', start: 20, end: 23 }];
 const denied = (status, code) => Response.json({ code, message: 'Internal details' }, { status });
-let identity, csrf, suggest;
+const empty = { description: null, jobRev: 0, skills: [] };
+const stored = {
+  description: posting, jobRev: 1,
+  skills: [
+    { ...matches[0], importance: 'REQUIRED' },
+    { name: 'GraphQL', importance: 'PREFERRED', start: null, end: null },
+  ],
+};
+let identity, csrf, suggest, read, confirm;
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   identity = vi.fn(() => Response.json({ studentId: 42 }));
   csrf = vi.fn(() => Response.json({ headerName: 'X-CSRF-TOKEN', token: 'test-token' }));
   suggest = vi.fn(() => Response.json({ skills: matches }));
+  read = vi.fn(() => Response.json(empty));
+  confirm = vi.fn(({ body }) => {
+    const job = JSON.parse(body);
+    const skills = job.skills.map((row) => ({
+      start: null, end: null, ...matches.find((match) => match.name === row.name), ...row,
+    }));
+    return Response.json({ ...job, skills, jobRev: job.jobRev + 1 }, { status: job.jobRev ? 200 : 201 });
+  });
   vi.stubGlobal('fetch', (path, options) => {
     if (path === '/api/session') return identity();
     if (path === '/api/csrf') return csrf();
+    if (path === '/api/me/job') return (options.method === 'GET' ? read : confirm)(options);
     if (path === '/api/me/job/suggestions') return suggest(options);
     throw new Error('Unexpected request');
   });
@@ -49,6 +66,7 @@ test('leaves the example job and study goal available to guests', async () => {
   open();
   await screen.findByText('Guest preview');
   expect(button('Try this study goal')).toBeEnabled();
+  expect(read).not.toHaveBeenCalled();
   expect(screen.queryByLabelText(/Paste the role/)).toBeNull();
   expect(csrf).not.toHaveBeenCalled();
 });
@@ -231,4 +249,187 @@ test('discards text without sending it after another tab changes the account', a
   fireEvent.click(button('Find skills'));
   await waitFor(() => expect(screen.getByLabelText(/Paste the role/)).toHaveValue(''));
   expect(suggest).not.toHaveBeenCalled();
+});
+
+const confirmButton = () => button('Confirm requirements');
+
+async function openSavedJob() {
+  read.mockImplementation(() => Response.json(stored));
+  open();
+  await screen.findByLabelText('Category for React');
+}
+
+test('waits for the saved job and retries a failed load without starting a blank draft', async () => {
+  read.mockRejectedValueOnce(new TypeError('Offline'));
+  open();
+  await screen.findByText(/couldn’t load your confirmed job/);
+  expect(screen.queryByLabelText(/Paste the role/)).toBeNull();
+  fireEvent.click(button('Retry job'));
+  expect(await description()).toHaveValue('');
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('restores saved categories and highlights, including manual additions and removed suggestions', async () => {
+  await openSavedJob();
+  expect(category('React')).toHaveValue('Required');
+  expect(category('GraphQL')).toHaveValue('Preferred');
+  expect(screen.queryByLabelText('Category for SQL')).toBeNull();
+  expect(document.querySelectorAll('mark')).toHaveLength(1);
+  expect(document.querySelector('mark')).toHaveTextContent('React.js');
+  expect(confirmButton()).toBeDisabled();
+  expect(suggest).not.toHaveBeenCalled();
+  expect(csrf).not.toHaveBeenCalled();
+});
+
+test('requires a complete nonempty review and sends only names, categories, source and revision', async () => {
+  await review();
+  expect(confirmButton()).toBeDisabled();
+  change(category('React'), 'Required');
+  fireEvent.click(button('Remove SQL'));
+  change(missing(), 'GraphQL');
+  expect(confirmButton()).toBeDisabled();
+  fireEvent.click(button('Add'));
+  expect(confirmButton()).toBeDisabled();
+  change(category('GraphQL'), 'Preferred');
+  expect(confirm).not.toHaveBeenCalled();
+  fireEvent.click(confirmButton());
+  await screen.findByText('Requirements confirmed.');
+  const [options] = confirm.mock.calls[0];
+  expect(options.method).toBe('PUT');
+  expect(options.headers['X-CSRF-TOKEN']).toBe('test-token');
+  expect(JSON.parse(options.body)).toEqual({
+    description: posting, jobRev: 0,
+    skills: [{ name: 'React', importance: 'REQUIRED' }, { name: 'GraphQL', importance: 'PREFERRED' }],
+  });
+  expect(confirmButton()).toBeDisabled();
+  expect(screen.getByText('1 required · 1 preferred')).toBeVisible();
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(confirmButton());
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(2));
+  expect(JSON.parse(confirm.mock.calls[1][0].body).jobRev).toBe(1);
+  await screen.findByText('Requirements confirmed.');
+});
+
+test('rejects invisible manual names and prevents confirming an empty list', async () => {
+  await review();
+  fireEvent.click(button('Remove React'));
+  fireEvent.click(button('Remove SQL'));
+  change(missing(), '\u200b');
+  fireEvent.click(button('Add'));
+  expect(screen.getByText('Enter a visible skill name.')).toBeVisible();
+  change(missing(), '');
+  expect(confirmButton()).toBeDisabled();
+  fireEvent.click(button('Discard edits'));
+  expect(await description()).toHaveValue('');
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('allows an explicitly preferred-only job and restores the confirmed values on discard', async () => {
+  await openSavedJob();
+  change(category('React'), 'Preferred');
+  expect(screen.getByText(/All skills are preferred/)).toBeVisible();
+  expect(confirmButton()).toBeEnabled();
+  change(missing(), 'React.js');
+  fireEvent.click(button('Add'));
+  fireEvent.click(button('Discard edits'));
+  expect(screen.queryByText(/already on your list/)).toBeNull();
+  expect(category('React')).toHaveValue('Required');
+  expect(missing()).toHaveValue('');
+  expect(confirmButton()).toBeDisabled();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('prevents duplicate confirmations, editing and sign-out while saving', async () => {
+  let finish;
+  confirm.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  await openSavedJob();
+  change(category('GraphQL'), 'Required');
+  const save = confirmButton();
+  fireEvent.click(save);
+  fireEvent.click(save);
+  await waitFor(() => expect(confirm).toHaveBeenCalledTimes(1));
+  expect(button('Sign out')).toBeDisabled();
+  expect(button('Edit text')).toBeDisabled();
+  expect(category('React')).toBeDisabled();
+  expect(button('Discard edits')).toBeDisabled();
+  await act(async () => finish(Response.json({ ...stored, jobRev: 2,
+    skills: stored.skills.map((s) => ({ ...s, importance: 'REQUIRED' })) })));
+  expect(button('Sign out')).toBeEnabled();
+  expect(confirmButton()).toBeDisabled();
+});
+
+test('keeps a conflicting draft and only submits the reviewed revision after another click', async () => {
+  await openSavedJob();
+  confirm.mockImplementationOnce(() => denied(409, 'JOB_CONFLICT'));
+  read.mockImplementationOnce(() => Response.json({ ...stored, jobRev: 2, skills: [stored.skills[0]] }));
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(confirmButton());
+  await screen.findByText(/job changed in another tab/);
+  expect(category('GraphQL')).toBeDisabled();
+  fireEvent.click(button('Review latest job'));
+  await screen.findByText('Latest confirmed job');
+  fireEvent.click(button('Keep my draft'));
+  expect(category('GraphQL')).toHaveValue('Required');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  fireEvent.click(confirmButton());
+  await screen.findByText('Requirements confirmed.');
+  expect(JSON.parse(confirm.mock.calls[1][0].body).jobRev).toBe(2);
+});
+
+test('handles a lost response and a failed comparison without replaying the save', async () => {
+  await openSavedJob();
+  confirm.mockRejectedValueOnce(new TypeError('Network'));
+  read.mockRejectedValueOnce(new TypeError('Network'));
+  fireEvent.click(button('Remove GraphQL'));
+  fireEvent.click(confirmButton());
+  await screen.findByText(/couldn’t verify the save/);
+  fireEvent.click(button('Review latest job'));
+  await screen.findByText(/couldn’t load your confirmed job/);
+  fireEvent.click(button('Review latest job'));
+  await screen.findByText('Latest confirmed job');
+  fireEvent.click(button('Use saved job'));
+  expect(category('GraphQL')).toHaveValue('Preferred');
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(confirmButton()).toBeDisabled();
+});
+
+test('refreshes an expired CSRF token only when the student confirms again', async () => {
+  await openSavedJob();
+  confirm.mockImplementationOnce(() => denied(403, 'INVALID_CSRF_TOKEN'));
+  fireEvent.click(button('Remove GraphQL'));
+  fireEvent.click(confirmButton());
+  await screen.findByText(/Confirm again to refresh/);
+  expect(confirm).toHaveBeenCalledTimes(1);
+  expect(screen.queryByText('Internal details')).toBeNull();
+  fireEvent.click(confirmButton());
+  await screen.findByText('Requirements confirmed.');
+  expect(csrf).toHaveBeenCalledTimes(2);
+});
+
+test('prevents a job save under a new identity and discards the previous review', async () => {
+  await openSavedJob();
+  change(category('React'), 'Preferred');
+  identity.mockImplementation(() => Response.json({ studentId: 99 }));
+  read.mockImplementation(() => Response.json(empty));
+  fireEvent.click(confirmButton());
+  expect(await description()).toHaveValue('');
+  expect(screen.queryByLabelText('Category for React')).toBeNull();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('does not render a malformed or ambiguous job as a confirmed review', async () => {
+  const react = stored.skills[0];
+  for (const skills of [[], [react, { ...react, name: 'React.js', start: null, end: null }],
+    [{ ...react, importance: 'MAYBE' }], [{ ...react, end: 200 }], [{ ...react, end: null }]]) {
+    read.mockImplementationOnce(() => Response.json({ ...stored, skills }));
+  }
+  open();
+  for (let i = 0; i < 5; i++) {
+    await screen.findByText(/couldn’t load your confirmed job/);
+    expect(screen.queryByLabelText('Category for React')).toBeNull();
+    fireEvent.click(button('Retry job'));
+  }
+  expect(await description()).toHaveValue('');
+  expect(confirm).not.toHaveBeenCalled();
 });
