@@ -66,7 +66,8 @@ public class ApiSecurityConfiguration {
 				paths.matcher(HttpMethod.GET, "/api/me/profile"),
 				paths.matcher(HttpMethod.PUT, "/api/me/profile"),
 				paths.matcher(HttpMethod.GET, "/api/me/goal"),
-				paths.matcher(HttpMethod.PUT, "/api/me/goal"));
+				paths.matcher(HttpMethod.PUT, "/api/me/goal"),
+				paths.matcher(HttpMethod.POST, "/api/me/job/suggestions"));
 		http
 				.formLogin(AbstractHttpConfigurer::disable)
 				.httpBasic(AbstractHttpConfigurer::disable)

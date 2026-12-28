@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile) and [saved study goals](#save-a-study-goal) use both.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile), [saved study goals](#save-a-study-goal) and [job skill suggestions](#review-a-target-job) use both.
 
 ## Run locally
 
@@ -93,6 +93,18 @@ To try a conflict, open the same goal in two tabs, edit both and save the first 
 
 Unsaved edits survive navigation within this tab. Reloading or changing accounts clears them. Guests keep the local weekly planner and can copy the summary without using the [study goal API](../docs/SkillBridge-AI-Backend-Setup.md#study-goal-api).
 
+## Review a target job
+
+Sign in and open **Target job**. Paste up to 20,000 characters. Choosing **Find skills** sends the text to the local [suggestions API](../docs/SkillBridge-AI-Backend-Setup.md#job-skill-suggestions). The API uses a small catalogue. Review every suggestion because a mention may be optional, negated or unrelated to the role.
+
+1. Choose **Use sample job** and **Find skills**. Check that the seven suggestions follow the posting and that the original spelling `React.js` is highlighted for React.
+2. Try adding `ReactJS`. Expect one React entry. Replace the duplicate input with a missing skill such as GraphQL and press Enter. Remove a suggestion and check that its highlight disappears.
+3. Choose **Required** or **Preferred** for each remaining skill. **Copy requirements** groups the list by category. If the browser blocks copying, select the text in the fallback field.
+4. Choose **Edit text**, change the posting and cancel. The previous review should return. A successful search for new text replaces it. A failed search lets you retry or cancel.
+5. Visit **Skill gaps** and open the example job. Return via **Target job** to continue reviewing your own draft. Reload or sign out to clear it.
+
+The review stays in React state. There is no saved job or personal coverage score yet. Copying places text on the system clipboard, where it can remain after sign-out.
+
 ## How the client works
 
 [createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management, profile editing and study goals. The diagnostic page creates a separate instance per check so it always exercises the network.
@@ -104,6 +116,7 @@ Unsaved edits survive navigation within this tab. Reloading or changing accounts
 | `signIn({ email, password })`, `getSession()`, `signOut()` | `POST`, `GET` and `DELETE /api/session`. Logout returns no body. |
 | `getProfile(signal, owner)`, `saveProfile(profile, owner)` | `GET` and `PUT /api/me/profile`. The editor passes the current student ID for a local session check. The write sends only `education`, `skills` and `profileRev`. |
 | `getGoal(signal, owner)`, `saveGoal(goal, owner)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
+| `suggestSkills(description, owner, signal)` | `POST /api/me/job/suggestions`. Check the current student before sending text. Validate the names and highlight positions before rendering. |
 
 Each editor checks the session after reading its data and again after obtaining a token before a save. If the browser has switched accounts, the app clears the previous draft and checks the new session. The backend identifies the student from the session cookie.
 
@@ -125,7 +138,8 @@ A write obtains the token if needed. You can also call `prepare()` explicitly. C
 | `/` | Overview | Open an exercise and compare plan progress (2 of 5) with skill coverage (3 of 6). |
 | `/plan` | Study plan | Open any exercise to see its completion check. |
 | `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
-| `/job` | Target job | Guests can try the example role at 120 minutes per day or return to a draft. **Open my study goal** takes signed-in students to their own goal without copying the example. |
+| `/job` | Target job | Guests can try the example role at 120 minutes per day or return to a draft. Signed-in students can [review their own posting](#review-a-target-job). |
+| `/job/sample` | Sample target job | Review the internship used for the sample skill gaps. **Open my study goal** takes signed-in students to their goal without copying the example. |
 | `/profile` | My profile | Save education, skills and a separate study goal when signed in. Try a weekly goal as a guest. |
 | `/login` | Sign in | [Sign in](#sign-in-and-sign-out), create an account or continue as a guest. |
 | `/register` | Create account | [Register a student](#register-a-student) or explore as a guest. |
@@ -191,6 +205,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, copying, navigation and authentication changes.
 - [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
 - [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
 - [Session tests](test/session.test.jsx) cover sign-in, restoring a session, sign-out, stale requests, account changes and recovery from lost responses.
@@ -209,6 +224,7 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 - [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also sets the tab title and focuses the new page heading on navigation. The screens hold drafts for the current student.
 - [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
 - [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. For guests, **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
+- [JobDraft](src/features/jobs/JobDraft.jsx) sends the posting and highlights suggestions. [SkillReview](src/features/jobs/SkillReview.jsx) lets students correct, classify and copy the list.
 - [ProfileEditor](src/features/profile/ProfileEditor.jsx) handles the form and compares conflicting versions. [useStudentProfile](src/features/profile/useStudentProfile.js) loads the signed-in profile on demand and manages the draft and saved revision.
 - [StudyGoal](src/features/profile/StudyGoal.jsx) edits the target role, deadline, time zone and time budget. [useStudyGoal](src/features/profile/useStudyGoal.js) and the profile editor share [useSavedEditor](src/features/profile/useSavedEditor.js) but keep independent drafts and revisions.
 - [StudyWeek](src/features/profile/StudyWeek.jsx) receives the draft and reports edits to its parent. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.

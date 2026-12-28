@@ -33,6 +33,23 @@ function goal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) {
   return checked({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, valid);
 }
 
+// Offsets point into the exact text submitted. Reject invalid ranges before rendering.
+function suggestions({ skills }, text) {
+  checked(skills, Array.isArray(skills) && skills.length <= 100);
+  let previousEnd = 0;
+  const names = new Set();
+  return skills.map((item) => {
+    const { name, start, end } = item ?? {};
+    const valid = typeof name === 'string' && name === name.trim() && name.length > 0
+      && name.length <= 160 && !names.has(name)
+      && Number.isInteger(start) && Number.isInteger(end)
+      && start >= previousEnd && start < end && end <= text.length;
+    names.add(name);
+    previousEnd = end;
+    return checked({ name, start, end }, valid);
+  });
+}
+
 async function loadToken() {
   const { headerName, token } = await request('csrf');
   // The backend uses a single header. Never turn arbitrary server data into header names.
@@ -99,7 +116,7 @@ export function createApiClient() {
     return result;
   }
 
-  async function write(method, path, payload, expected = 200, owner) {
+  async function write(method, path, payload, expected = 200, owner, signal) {
     const transition = path === 'session';
     // Never queue an edit to be sent later under a different account.
     if (changingSession || (transition && writes > 0)) throw new ApiError('SESSION_BUSY');
@@ -111,8 +128,10 @@ export function createApiClient() {
       const token = await current;
       // Verify the browser identity after obtaining the token. A tab switch
       // must never send a previous student's draft with a new student's token.
-      if (owner !== undefined) await checkOwner(owner);
-      const data = await request(path, { method, token, body, expected });
+      if (signal?.aborted) throw new ApiError('CANCELLED');
+      if (owner !== undefined) await checkOwner(owner, signal);
+      if (signal?.aborted) throw new ApiError('CANCELLED');
+      const data = await request(path, { method, token, body, expected, signal });
       if (transition) {
         const session = method === 'POST' ? student(data) : undefined;
         sessionStudentId = session?.studentId;
@@ -147,6 +166,11 @@ export function createApiClient() {
     getProfile: (signal, owner) => readOwned('me/profile', profile, signal, owner),
     saveProfile: ({ education, skills, profileRev }, owner) =>
       write('PUT', 'me/profile', { education, skills, profileRev }, 200, owner).then(profile),
+    async suggestSkills(description, owner, signal) {
+      if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');
+      const data = await write('POST', 'me/job/suggestions', { description }, 200, owner, signal);
+      return suggestions(data, description);
+    },
     getGoal: (signal, owner) => readOwned('me/goal', goal, signal, owner),
     async saveGoal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, owner) {
       const payload = { targetRole, deadline, dailyMinutes, timeZone, goalRev };

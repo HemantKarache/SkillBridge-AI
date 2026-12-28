@@ -6,6 +6,7 @@ import Register from '../features/account/Register.jsx';
 import SignIn from '../features/account/SignIn.jsx';
 import { AccountAccess } from '../features/account/SessionUI.jsx';
 import useSession from '../features/account/useSession.js';
+import JobDraft from '../features/jobs/JobDraft.jsx';
 import Profile from '../features/profile/Profile.jsx';
 import useStudyGoal from '../features/profile/useStudyGoal.js';
 import useStudentProfile from '../features/profile/useStudentProfile.js';
@@ -48,11 +49,12 @@ export default function App() {
 function Screens({ session, api }) {
   // A new identity gets a fresh draft, including after a sign-out or expiry.
   const [draft, setDraft] = useState(null);
+  const [job, setJob] = useState({ text: '' });
   const profile = useStudentProfile(api, session);
   const goal = useStudyGoal(api, session);
   const signedIn = session.phase === 'active';
   const workspace = {
-    ...session, saving: profile.state.phase === 'saving' || goal.state.phase === 'saving',
+    ...session, saving: profile.state.phase === 'saving' || goal.state.phase === 'saving' || job.finding,
   };
 
   return (
@@ -60,8 +62,12 @@ function Screens({ session, api }) {
       <Route element={<WorkspaceLayout session={workspace} />}>
         <Route index element={<Overview signedIn={signedIn} />} />
         <Route path="plan" element={<StudyPlan signedIn={signedIn} />} />
-        <Route path="gaps" element={<SkillGaps />} />
-        <Route path="job" element={<TargetJob signedIn={signedIn} hasDraft={draft !== null} onStart={setDraft} />} />
+        <Route path="gaps" element={<SkillGaps signedIn={signedIn} />} />
+        <Route path="job" element={signedIn
+          ? <JobDraft api={api} session={session} draft={job} onChange={setJob} />
+          : <TargetJob hasDraft={draft !== null} onStart={setDraft} />
+        } />
+        <Route path="job/sample" element={<TargetJob signedIn={signedIn} hasDraft={draft !== null} onStart={setDraft} />} />
         <Route path="profile" element={
           <Profile
             draft={draft} onChange={setDraft}

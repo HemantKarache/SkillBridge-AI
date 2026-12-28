@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 198 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 216 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -61,6 +61,8 @@ Expect 198 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ProfileApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileApiTest.java) | 8 | Exercise login, profile editing, student isolation, missing data, rollback and concurrent saves against MySQL. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
+| [JobSkillFinderTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobSkillFinderTest.java) | 9 | Check the catalogue, aliases, word boundaries, match order and text positions. |
+| [JobSuggestionsControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/JobSuggestionsControllerTest.java) | 9 | Check authentication, CSRF, input limits and exact responses. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
 | [ProfileSkillIdTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillIdTest.java) | 3 | Compare composite keys, check hash-based set membership and require an assigned student ID. |
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
@@ -140,6 +142,7 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `PUT /api/me/profile` | Require sign-in, a CSRF header and the current profile revision to save a [complete profile](#student-profile-api). |
 | `GET /api/me/goal` | Read the signed-in student's [study goal](#study-goal-api) or an empty form at revision zero. |
 | `PUT /api/me/goal` | Require sign-in, a CSRF header and the current goal revision to create or update the goal. |
+| `POST /api/me/job/suggestions` | Require sign-in and a CSRF header to [find skills in a posting](#job-skill-suggestions). |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
 
@@ -429,6 +432,32 @@ From `backend/`, run the 37 domain, input and controller cases with Java 21. The
 ```sh
 ./mvnw -ntp '-Dtest=StudyGoalTest,StudyGoalUpdateTest,StudyGoalControllerTest' test
 ./mvnw -ntp '-Dtest=StudyGoalRepositoryTest,StudyGoalApiTest' test
+```
+
+## Job skill suggestions
+
+After [sign-in](#student-sessions), send `POST /api/me/job/suggestions` with the session cookie, the current `X-CSRF-TOKEN` header and `Content-Type: application/json`. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/jobs/JobSuggestionsController.java) accepts one string field and no query parameters.
+
+```json
+{"description":"React.js, React and SQL"}
+```
+
+HTTP 200 returns one entry per skill in order of first mention. Use `description.slice(start, end)` on the original string. Offsets count UTF-16 code units and exclude the end position.
+
+```json
+{"skills":[{"name":"React","start":0,"end":8},{"name":"SQL","start":20,"end":23}]}
+```
+
+The [finder](../backend/src/main/java/io/github/hemantkarache/skillbridge/jobs/JobSkillFinder.java) recognises [25 names and seven aliases](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/SkillCatalogue.java). It accepts varied case and whitespace between words. Bare REST must be uppercase to avoid matching phrases like “the rest of the team”. A posting with no matches returns `{"skills":[]}`. The student decides which suggestions belong in the list and which are required. The finder uses no external service and stores no job data. Responses use `Cache-Control: no-store`.
+
+- HTTP 400 `INVALID_REQUEST` covers malformed input, unexpected fields and query strings.
+- HTTP 400 `INVALID_DESCRIPTION` covers blank text, over 20,000 Unicode code points, unpaired surrogates and control characters other than tabs, carriage returns and line feeds.
+- HTTP 403 `INVALID_CSRF_TOKEN` covers a missing or invalid token. A valid token without a signed-in session returns HTTP 401 `AUTHENTICATION_REQUIRED`.
+
+From `backend/`, run the focused tests without a database.
+
+```sh
+./mvnw -ntp '-Dtest=SkillNameTest,JobSkillFinderTest,JobSuggestionsControllerTest,ApiSecurityTest' test
 ```
 
 ## Run the development API
