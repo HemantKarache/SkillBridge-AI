@@ -145,7 +145,7 @@ function Skills({ label, items }) {
   );
 }
 
-export function SkillGaps() {
+export function SkillGaps({ signedIn }) {
   return (
     <>
       <SampleHeading>Skill gaps</SampleHeading>
@@ -157,7 +157,7 @@ export function SkillGaps() {
           <Skills label="Already matched" items={job.matched} />
           <Skills label="Required skills to practise" items={job.missing} />
           <Skills label="Preferred · excluded from coverage" items={job.preferred} />
-          <Link to="/job" className="text-link mt-5">Review target job <ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link to={signedIn ? '/job/sample' : '/job'} className="text-link mt-5">Review target job <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </section>
     </>

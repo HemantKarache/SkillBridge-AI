@@ -1,20 +1,9 @@
 package io.github.hemantkarache.skillbridge.catalogue;
 
 import java.util.Locale;
-import java.util.Map;
 
 /** Keeps the student's spelling separate from the key used to compare skills. */
 public final class SkillName {
-
-	// Full-name aliases from the SkillBridge prototype. Unknown names remain valid.
-	private static final Map<String, String> ALIASES = Map.of(
-			"react.js", "react",
-			"reactjs", "react",
-			"js", "javascript",
-			"springboot", "spring boot",
-			"rest api", "rest apis",
-			"rest", "rest apis",
-			"nodejs", "node.js");
 
 	private final String enteredName;
 	private final String key;
@@ -32,7 +21,8 @@ public final class SkillName {
 		}
 
 		String lower = enteredName.toLowerCase(Locale.ROOT);
-		key = ALIASES.getOrDefault(lower, lower);
+		String display = SkillCatalogue.spellings().get(lower);
+		key = display == null ? lower : display.toLowerCase(Locale.ROOT);
 		// Lowercasing can expand Unicode text, so check the final key separately.
 		if (key.codePointCount(0, key.length()) > 200) {
 			throw new IllegalArgumentException("Skill key exceeds 200 characters");

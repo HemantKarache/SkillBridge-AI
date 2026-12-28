@@ -251,3 +251,46 @@ test('distinguishes cancellation from a timeout', async () => {
   vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort());
   await expect(api.health()).rejects.toMatchObject({ code: 'TIMEOUT' });
 });
+
+test('posts just the original description after checking the session and token', async () => {
+  const description = '  Java\r\n';
+  const match = { name: 'Java', start: 2, end: 6 };
+  reply(token());
+  reply(student);
+  reply({ skills: [{ ...match, category: 'Required' }] });
+  expect(await api.suggestSkills(description, 42)).toEqual([match]);
+  expect(send.mock.calls.map(([url]) => url)).toEqual(['/api/csrf', '/api/session', '/api/me/job/suggestions']);
+  expect(send.mock.calls[2][1]).toMatchObject({
+    method: 'POST', headers: { 'X-CSRF-TOKEN': 'first' }, body: JSON.stringify({ description }),
+  });
+});
+
+test('rejects duplicate names, invalid ranges and overlapping job highlights', async () => {
+  reply(token());
+  const java = { name: 'Java', start: 0, end: 4 };
+  for (const skills of [null, [null], [{ ...java, name: '' }], [{ ...java, end: 9 }],
+    [{ ...java, start: -1 }], [{ ...java, end: 0 }], [{ ...java, start: 0.5 }],
+    [java, { ...java, start: 5, end: 8 }], [java, { name: 'SQL', start: 3, end: 8 }]]) {
+    reply(student);
+    reply({ skills });
+    await expect(api.suggestSkills('Java SQL', 42)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  }
+});
+
+test('withholds a job description after an account switch', async () => {
+  await expect(api.suggestSkills('Private job')).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(send).not.toHaveBeenCalled();
+  reply(token());
+  reply({ studentId: 99 });
+  await expect(api.suggestSkills('Private job', 42)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('cancelling while fetching a token prevents a later job submission', async () => {
+  const controller = new AbortController();
+  reply(token());
+  const result = api.suggestSkills('Private job', 42, controller.signal);
+  controller.abort();
+  await expect(result).rejects.toMatchObject({ code: 'CANCELLED' });
+  expect(send).toHaveBeenCalledTimes(1);
+});
