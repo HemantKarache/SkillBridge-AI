@@ -6,6 +6,10 @@ import bridge from '../../assets/bridge.svg';
 import Button from '../../components/ui/Button.jsx';
 import { days, job, today } from './example.js';
 
+function GoalLink({ className }) {
+  return <Link className={className} to="/profile#study-goal">Open my study goal</Link>;
+}
+
 function SampleHeading({ children }) {
   return (
     <div className="page-heading">
@@ -76,7 +80,7 @@ function Coverage() {
   );
 }
 
-export function Overview() {
+export function Overview({ signedIn }) {
   const exercises = days.flatMap((day) => day.exercises);
   return (
     <>
@@ -84,7 +88,7 @@ export function Overview() {
       <section className="goal-banner">
         <img src={bridge} alt="" width="720" height="270" />
         <div>
-          <p className="eyebrow">Current goal</p>
+          <p className="eyebrow">{signedIn ? 'Sample goal' : 'Current goal'}</p>
           <h2>{job.role}</h2>
           <div className="goal-meta">
             <span><CalendarDays size={16} aria-hidden="true" /> By {days[2].date}</span>
@@ -110,13 +114,14 @@ export function Overview() {
         </section>
       </div>
       <p className="preview-note">
-        This example uses a three-day plan. <Link to="/profile">Try your own weekly goal</Link>
+        This example uses a three-day plan.{' '}
+        {signedIn ? <GoalLink /> : <Link to="/profile">Try your own weekly goal</Link>}
       </p>
     </>
   );
 }
 
-export function StudyPlan() {
+export function StudyPlan({ signedIn }) {
   return (
     <>
       <SampleHeading>Study plan</SampleHeading>
@@ -124,7 +129,9 @@ export function StudyPlan() {
       <div className="plan-days">
         {days.map((day) => <DayPanel key={day.date} day={day} />)}
       </div>
-      <Link to="/profile" className="text-link mt-5">Plan your own week <ArrowRight size={16} aria-hidden="true" /></Link>
+      {signedIn ? <GoalLink className="text-link mt-5" /> : (
+        <Link to="/profile" className="text-link mt-5">Plan your own week <ArrowRight size={16} aria-hidden="true" /></Link>
+      )}
     </>
   );
 }
@@ -157,7 +164,7 @@ export function SkillGaps() {
   );
 }
 
-export function TargetJob({ hasDraft, onStart }) {
+export function TargetJob({ signedIn, hasDraft, onStart }) {
   const navigate = useNavigate();
 
   function tryGoal() {
@@ -175,7 +182,7 @@ export function TargetJob({ hasDraft, onStart }) {
         <Skills label="Preferred skills" items={job.preferred} />
         <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
           <Link to="/gaps" className="button button-primary w-fit px-4">View skill gaps</Link>
-          {hasDraft
+          {signedIn ? <GoalLink className="text-link" /> : hasDraft
             ? <Link className="text-link" to="/profile">Open my draft</Link>
             : <Button variant="secondary" className="w-fit px-4" onClick={tryGoal}>Try this study goal</Button>}
         </div>

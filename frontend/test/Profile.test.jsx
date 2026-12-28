@@ -22,6 +22,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', (url, options) => {
     if (url === '/api/session') return identity();
     if (url === '/api/csrf') return token();
+    if (url === '/api/me/goal' && options.method === 'GET') {
+      return Response.json({ targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 });
+    }
     if (url === '/api/me/profile' && options.method === 'GET') return load(options);
     if (url === '/api/me/profile' && options.method === 'PUT') return save(options);
     throw new Error('Unexpected request');
@@ -53,14 +56,14 @@ test('guests can plan their week without fetching private data', async () => {
   expect(token).not.toHaveBeenCalled();
 });
 
-test('loads a saved profile on demand, keeping the weekly preview separate', async () => {
+test('loads a saved profile on demand, keeping the study goal separate', async () => {
   const user = open('/');
   await screen.findByText('Signed in');
   expect(load).not.toHaveBeenCalled();
   await user.click(screen.getByRole('link', { name: /My profile/ }));
   expect(await education()).toHaveValue(initial.education);
   expect(button('Rename React.js')).toBeEnabled();
-  await user.click(button('90 min'));
+  await user.click(await screen.findByRole('button', { name: '90 min' }));
   expect(button('Save profile')).toBeDisabled();
   expect(token).not.toHaveBeenCalled();
   expect(load).toHaveBeenCalledTimes(1);

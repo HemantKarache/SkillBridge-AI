@@ -2,7 +2,7 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Student profiles.** [Create a student account](frontend/README.md#register-a-student), [sign in](frontend/README.md#sign-in-and-sign-out) and [edit your education and skills](frontend/README.md#edit-a-student-profile). Spring Boot saves the profile in MySQL. The dashboard, skill gaps and exercises still use sample data. The study goal API is available separately.
+**Current stage · Student profiles and study goals.** [Create an account](frontend/README.md#register-a-student) and [sign in](frontend/README.md#sign-in-and-sign-out) to [edit education and skills](frontend/README.md#edit-a-student-profile) and [save a study goal](frontend/README.md#save-a-study-goal). Spring Boot saves each separately in MySQL. My profile shows how much study time is available through the deadline. The dashboard, skill gaps and study plan still use sample data.
 
 | Student task | API |
 | --- | --- |
@@ -11,7 +11,7 @@ SkillBridge AI helps students turn a software job description into a daily inter
 
 Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. Each form has its own revision so that an older tab cannot overwrite a newer save.
 
-[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in and saved profiles require Spring Boot and MySQL. To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
+[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in, saved profiles and saved goals require Spring Boot and MySQL. To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 

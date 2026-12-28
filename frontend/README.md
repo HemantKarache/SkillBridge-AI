@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out) and [profile editing](#edit-a-student-profile) use both.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile) and [saved study goals](#save-a-study-goal) use both.
 
 ## Run locally
 
@@ -49,7 +49,7 @@ After a rejected CSRF token, submitting again requests a new token. The form nev
 Use a local test account. The [session API](../docs/SkillBridge-AI-Backend-Setup.md#student-sessions) has no login rate limit yet. Keep this setup local.
 
 1. Open [Sign in](http://127.0.0.1:5173/login). For an existing account, try a wrong password once. The form gives the same error for a wrong password and an unknown email. Correct the password and press Enter. Spaces and case matter.
-2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. The exercises, skill coverage and study draft are still examples. Signing in does not save them.
+2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. The overview shows a sample goal, exercises and skill coverage. Signing in clears the guest draft.
 3. Open **My profile** and reload. The page stays open and the session is restored. While signed in, opening `/login` or `/register` returns you to Overview.
 4. Choose **Sign out**. Look for **You’re signed out.** and the **Sign in** link. Reload or go Back and confirm that you remain a guest.
 5. To check expiry, sign in again and open the workspace in another tab in the same browser. Sign out there. Return to the first tab and look for **Your session ended**. Choose **Sign in again** to return to the form.
@@ -60,7 +60,7 @@ A connection failure cannot tell us whether a sign-in or sign-out took effect. *
 
 ## Edit a student profile
 
-Use a local test account. **Save profile** updates education and skills together in the development database. The weekly planner on the same page stays in this tab. Profile edits leave the example job, study plan and skill coverage unchanged.
+Use a local test account. **Save profile** updates education and skills together in the development database. The study goal on the same page has its own Save button. Profile edits leave the example job, study plan and skill coverage unchanged.
 
 1. [Sign in](#sign-in-and-sign-out) and open [My profile](http://127.0.0.1:5173/profile). A new account starts with blank education and no skills. Guests can try the weekly planner without loading a student profile.
 2. Enter `BE Computer Engineering`. Add `Java` and `React.js` with Enter or **Add**. Try `react` and check that you still have two skills. Type `Git` and choose **Save profile**. This includes the last name you typed. Reload and check that all three skills return.
@@ -78,9 +78,24 @@ Open the same saved profile in two tabs. Edit both, save in the first tab, then 
 
 A lost save response also requires a review. The app never automatically repeats the write. A failed initial read offers **Try again** so an empty form cannot accidentally replace saved data.
 
+## Save a study goal
+
+[Sign in](#sign-in-and-sign-out) with a local test account and open [My profile](http://127.0.0.1:5173/profile#study-goal). **Save study goal** writes to the development database. It leaves education and skills alone. The example study plan stays unchanged.
+
+1. A new goal starts with a blank role, the device time zone, a deadline six days from today and 60 minutes per day. Opening the page creates no goal. Today and the deadline both count, giving seven days.
+2. Enter `Java Developer`, choose `Asia/Kolkata` and set the deadline six days after today in that zone. Choose **120 min**. Check that **Available study time** shows **14 hours**. Choose **Save study goal** and reload.
+3. Set **90 min**. For the same seven days the total should read **10 hours 30 min**. **Discard goal edits** restores 120 minutes. Select 90 again and save. Sign out and back in to check the new value.
+4. Try a blank role, an unknown time zone or zero minutes. Choose **Save study goal** and check the field messages. A saved goal with a past deadline stays visible until you choose a new date and save.
+
+Use a single line of up to 160 Unicode code points for the role, a time zone recognised by the browser and server, a deadline of today or later in that zone and 1–1,440 whole minutes per day. The total uses calendar days, including days when clocks change. The editor recalculates the dates on window focus and once a minute without requesting student data.
+
+To try a conflict, open the same goal in two tabs, edit both and save the first tab. A save in the second tab should offer **Review latest goal**. Compare the two versions and choose **Use saved goal** to discard your edits or **Keep my goal draft** to continue editing. Keeping a draft makes no write until you save again. A lost save response also requires review.
+
+Unsaved edits survive navigation within this tab. Reloading or changing accounts clears them. Guests keep the local weekly planner and can copy the summary without using the [study goal API](../docs/SkillBridge-AI-Backend-Setup.md#study-goal-api).
+
 ## How the client works
 
-[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management and profile editing. The diagnostic page creates a separate instance per check so it always exercises the network.
+[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management, profile editing and study goals. The diagnostic page creates a separate instance per check so it always exercises the network.
 
 | Method | Request |
 | --- | --- |
@@ -88,9 +103,9 @@ A lost save response also requires a review. The app never automatically repeats
 | `register({ email, password })` | `POST /api/accounts` returns a student ID. Registration does not log the student in. |
 | `signIn({ email, password })`, `getSession()`, `signOut()` | `POST`, `GET` and `DELETE /api/session`. Logout returns no body. |
 | `getProfile(signal, owner)`, `saveProfile(profile, owner)` | `GET` and `PUT /api/me/profile`. The editor passes the current student ID for a local session check. The write sends only `education`, `skills` and `profileRev`. |
-| `getGoal()`, `saveGoal(goal)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
+| `getGoal(signal, owner)`, `saveGoal(goal, owner)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
 
-The editor checks the session after a profile read and again after obtaining a token before a save. If the browser has switched accounts, the app clears the previous draft and checks the new session. The backend identifies the student from the session cookie.
+Each editor checks the session after reading its data and again after obtaining a token before a save. If the browser has switched accounts, the app clears the previous draft and checks the new session. The backend identifies the student from the session cookie.
 
 A write obtains the token if needed. You can also call `prepare()` explicitly. Concurrent callers share one pending request. The browser manages the HttpOnly cookie and the client keeps the token in memory. It sends the token in `X-CSRF-TOKEN` only for POST, PUT and DELETE. Successful sign-in and sign-out start a fresh token request. A session check that finds a different student discards the cached token. If that request fails, the next write tries to obtain a token again.
 
@@ -110,20 +125,20 @@ A write obtains the token if needed. You can also call `prepare()` explicitly. C
 | `/` | Overview | Open an exercise and compare plan progress (2 of 5) with skill coverage (3 of 6). |
 | `/plan` | Study plan | Open any exercise to see its completion check. |
 | `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
-| `/job` | Target job | Choose **Try this study goal** to start a draft with the example role and 120 minutes per day. If you already have a draft, choose **Open my draft** to return to it. |
-| `/profile` | My profile | Save education and skills when signed in. Try a weekly goal as a guest or student. |
+| `/job` | Target job | Guests can try the example role at 120 minutes per day or return to a draft. **Open my study goal** takes signed-in students to their own goal without copying the example. |
+| `/profile` | My profile | Save education, skills and a separate study goal when signed in. Try a weekly goal as a guest. |
 | `/login` | Sign in | [Sign in](#sign-in-and-sign-out), create an account or continue as a guest. |
 | `/register` | Create account | [Register a student](#register-a-student) or explore as a guest. |
 | `/dev/api` (development only) | API connection | [Check the API connection](#check-the-api-connection) without entering credentials. |
 | Other paths | Page not found | Choose **Back to overview** to recover from an unknown address. |
 
-The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing your weekly goal leaves the example unchanged. The weekly draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting, reloading or switching accounts clears it. Text you copy stays on your clipboard.
+The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing a study goal leaves the example unchanged. The guest weekly draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting, reloading or switching accounts clears it. Text you copy stays on your clipboard.
 
 For deployment, configure the web server to serve `index.html` for frontend navigation requests such as `/plan` so direct links and reloads work. Keep static files and `/api/` requests outside this fallback. The in-app error page handles unknown frontend paths. It does not set the HTTP response status.
 
 ## Check the interaction
 
-1. From **Overview**, choose **View study plan**. Check the address, page title and highlighted destination. Use Back and Forward, then reload on `/plan`.
+1. As a guest, open **Overview** and choose **View study plan**. Check the address, page title and highlighted destination. Use Back and Forward, then reload on `/plan`.
 2. Go to **My profile**, enter **Java Developer** and choose **90 min**. The weekly total should read **10 hours 30 min**. Visit **Target job** and choose **Open my draft**. The role and time should still be there.
 3. Choose **Copy study goal** and paste the text into a note. If copying is unavailable, the page displays a warning. Tab to the read-only text box to select the summary and copy it manually.
 4. Enter **0**. The preview should show a validation message and disable copying.
@@ -151,9 +166,9 @@ Resize the browser at its default zoom. The phone layout applies first. Each pre
 | 801 px and above | Exercises and progress sit side by side. The account pages show the bridge. |
 | Up to 1,010 px | Five short links sit in the bottom bar. Scroll down to reach the last control above the bar. |
 | 1,011 px and above | The workspace has a fixed left sidebar with full labels. |
-| 1,220 px and above | The signed-in profile editor and weekly planner sit side by side. |
+| 1,220 px and above | The signed-in profile and study goal editors sit side by side. |
 
-Tab through the fields and buttons. Each focused control should have a visible outline. Select **90 min** with the keyboard and confirm the selection and total change together. Enter **0** and check that the field shows a red border and an error message. Copying should be disabled until the value is valid.
+Tab through the fields and buttons. Each focused control should have a visible outline. Select **90 min** with the keyboard and confirm the selection and total change together. As a guest, enter **0** and check that the field shows a red border and an error message. Copying should be disabled until the value is valid.
 
 ## Reusable components
 
@@ -176,6 +191,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
 - [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
 - [Session tests](test/session.test.jsx) cover sign-in, restoring a session, sign-out, stale requests, account changes and recovery from lost responses.
 - [Registration form tests](test/Register.test.jsx) use the real client with mocked HTTP responses to check submission, focus, errors, recovery and navigation. [Input tests](test/registration.test.js) cover email and password boundaries.
@@ -192,8 +208,9 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 
 - [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also sets the tab title and focuses the new page heading on navigation. The screens hold drafts for the current student.
 - [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
-- [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
+- [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. For guests, **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
 - [ProfileEditor](src/features/profile/ProfileEditor.jsx) handles the form and compares conflicting versions. [useStudentProfile](src/features/profile/useStudentProfile.js) loads the signed-in profile on demand and manages the draft and saved revision.
+- [StudyGoal](src/features/profile/StudyGoal.jsx) edits the target role, deadline, time zone and time budget. [useStudyGoal](src/features/profile/useStudyGoal.js) and the profile editor share [useSavedEditor](src/features/profile/useSavedEditor.js) but keep independent drafts and revisions.
 - [StudyWeek](src/features/profile/StudyWeek.jsx) receives the draft and reports edits to its parent. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.
 - [studyTime.js](src/features/profile/studyTime.js) handles input validation, durations and copy text.
 

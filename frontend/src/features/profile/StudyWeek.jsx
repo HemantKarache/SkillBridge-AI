@@ -3,9 +3,8 @@ import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';
 import TextField from '../../components/ui/TextField.jsx';
+import DailyTime from './DailyTime.jsx';
 import { formatTime, parseMinutes, weekSummary } from './studyTime.js';
-
-const presets = [30, 60, 90, 120];
 
 function WeekTotal({ minutes }) {
   return (
@@ -91,32 +90,10 @@ export default function StudyWeek({ draft, onChange }) {
         }}
       />
 
-      <TextField
-        id="minutes"
-        label="Daily study time"
-        unit="minutes"
-        inputMode="numeric"
-        value={daily}
-        onChange={(event) => changeTime(event.target.value)}
+      <DailyTime
+        daily={daily} minutes={minutes} changeTime={changeTime}
         error={minutes === null ? 'Enter a whole number from 1 to 1,440.' : undefined}
       />
-      <div
-        className="mt-3 grid grid-cols-2 gap-1.5 min-[351px]:grid-cols-4 split:gap-2.25"
-        role="group"
-        aria-label="Quick study times"
-      >
-        {presets.map((value) => (
-          <Button
-            key={value}
-            variant="secondary"
-            className="px-0.75 text-[0.84rem] split:px-2 split:text-button"
-            aria-pressed={minutes === value}
-            onClick={() => changeTime(String(value))}
-          >
-            {value} min
-          </Button>
-        ))}
-      </div>
 
       <WeekTotal minutes={minutes} />
       <div className="grid grid-cols-[1fr_75px] gap-3 card:grid-cols-[1fr_96px]">
