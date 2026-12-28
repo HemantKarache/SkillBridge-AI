@@ -44,7 +44,7 @@ export function SessionActions({ session }) {
       <div>
         <p className="hidden font-bold text-ink wide:block">{studentId ? 'Signed in' : 'Guest preview'}</p>
         {studentId ? (
-          <button type="button" onClick={session.signOut} disabled={phase === 'signingOut' || session.savingProfile}>
+          <button type="button" onClick={session.signOut} disabled={phase === 'signingOut' || session.saving}>
             <LogOut size={17} aria-hidden="true" />
             {phase === 'signingOut' ? 'Signing out…' : 'Sign out'}
           </button>

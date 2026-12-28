@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
-import { useMatch } from 'react-router';
+import useSavedEditor from './useSavedEditor.js';
 import { educationText, sameProfile, skillText } from './profileRules.js';
 
 function editable(saved) {
@@ -7,10 +6,6 @@ function editable(saved) {
     phase: 'ready', saved, education: saved.education ?? '', skills: saved.skills,
     input: '', editing: null, errors: {},
   };
-}
-
-function sessionError(error) {
-  return error.status === 401 || error.code === 'SESSION_CHANGED';
 }
 
 function readError(error) {
@@ -38,76 +33,22 @@ function saveError(error) {
   }
 }
 
-// This hook lives with the identity-keyed screens. A draft survives in-app
-// navigation but cannot be reused by the next signed-in student.
+function isDirty({ saved, editing, input, education, skills }) {
+  return editing !== null || skillText(input) || !sameProfile(saved, education, skills);
+}
+
 export default function useStudentProfile(api, session) {
-  const { studentId, invalidate } = session;
-  const viewing = Boolean(useMatch('/profile')) && session.phase === 'active';
-  const [state, setState] = useState({ phase: 'loading' });
-  const saving = useRef(false);
-  const mounted = useRef(false);
-  const { phase, saved, education, skills, input, editing } = state;
-  const dirty = Boolean(saved && (editing !== null || skillText(input) || !sameProfile(saved, education, skills)));
+  const editor = useSavedEditor(session, {
+    read: api.getProfile, write: api.saveProfile, editable, isDirty, readError, saveError,
+    success: 'Profile saved.',
+  });
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  useEffect(() => {
-    if (!viewing) {
-      if (phase === 'ready' && !dirty) setState({ phase: 'loading' });
-      return;
-    }
-    if (phase !== 'loading' && phase !== 'reviewing') return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    async function load() {
-      try {
-        const latest = await api.getProfile(signal, studentId);
-        if (signal.aborted) return;
-        if (phase === 'reviewing') {
-          setState((current) => ({ ...current, phase: 'compare', latest, issue: '' }));
-        } else {
-          setState(editable(latest));
-        }
-      } catch (error) {
-        if (signal.aborted) return;
-        if (sessionError(error)) return invalidate(error.code);
-        const next = phase === 'loading' ? 'failed' : 'blocked';
-        setState((current) => ({ ...current, phase: next, issue: readError(error) }));
-      }
-    }
-    void load();
-    return () => controller.abort();
-  }, [api, dirty, invalidate, phase, studentId, viewing]);
-
-  function edit(changes) {
-    setState((current) => ({ ...current, note: '', issue: '', errors: {}, ...changes }));
+  function save(skills) {
+    const { education, saved } = editor.state;
+    return editor.save({
+      education: educationText(education) || null, skills, profileRev: saved.profileRev,
+    }, { skills, input: '', editing: null });
   }
 
-  async function save(names) {
-    if (saving.current || phase !== 'ready') return;
-    saving.current = true;
-    edit({ phase: 'saving', skills: names, input: '', editing: null });
-    try {
-      const result = await api.saveProfile({
-        education: educationText(education) || null, skills: names, profileRev: saved.profileRev,
-      }, studentId);
-      if (mounted.current) setState({ ...editable(result), note: 'Profile saved.' });
-    } catch (error) {
-      if (!mounted.current) return;
-      if (sessionError(error)) return invalidate(error.code);
-      edit({ phase: 'ready', ...saveError(error) });
-    } finally {
-      saving.current = false;
-    }
-  }
-
-  return {
-    state, dirty, edit, save,
-    discard: () => setState(editable(saved)),
-    useLatest: () => setState(editable(state.latest)),
-    keepDraft: () => edit({ saved: state.latest, latest: undefined, phase: 'ready' }),
-  };
+  return { ...editor, save };
 }

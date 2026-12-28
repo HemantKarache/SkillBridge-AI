@@ -1,6 +1,6 @@
-// Mirror ProfileUpdate and SkillName. Education uses Java strip(); pasted
-// skill names also accept non-breaking spaces and the byte order mark.
-const educationSpace = /[\u0009-\u000d\u001c-\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000]/u;
+import { stripText } from '../../inputText.js';
+
+// SkillName also trims non-breaking spaces and the byte order mark.
 const skillSpace = /[\s\u001c-\u001f]/u;
 const invalid = /[\p{Cc}\p{Cs}]/u;
 const aliases = new Map([
@@ -9,20 +9,12 @@ const aliases = new Map([
   ['nodejs', 'node.js'],
 ]);
 
-function strip(value, space) {
-  let start = 0;
-  let end = value.length;
-  while (start < end && space.test(value[start])) start++;
-  while (end > start && space.test(value[end - 1])) end--;
-  return value.slice(start, end);
-}
-
 export function educationText(value) {
-  return strip(value, educationSpace);
+  return stripText(value);
 }
 
 export function skillText(value) {
-  return strip(value, skillSpace);
+  return stripText(value, skillSpace);
 }
 
 export function educationError(value) {

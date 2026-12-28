@@ -26,6 +26,9 @@ beforeEach(() => {
   csrf = vi.fn(() => Response.json({ headerName: 'X-CSRF-TOKEN', token: 'token-' + csrf.mock.calls.length }));
   vi.stubGlobal('fetch', (url, options) => {
     if (url === '/api/csrf') return csrf();
+    if (url === '/api/me/goal' && options.method === 'GET') {
+      return Response.json({ targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 });
+    }
     if (url === '/api/me/profile' && options.method === 'GET') {
       return Response.json({ education: null, skills: [], profileRev: 0, skillRev: 0 });
     }
@@ -207,6 +210,7 @@ test('restores a signed-in deep link, then clears its draft on session expiry', 
   open('/profile');
   expect(await screen.findByText('Signed in')).toBeInTheDocument();
   await screen.findByLabelText('Skill name');
+  await screen.findByLabelText('Target role');
   const role = () => screen.getByLabelText(/Target role/);
   fireEvent.change(role(), { target: { value: 'QA' } });
   read.mockImplementation(guest);
@@ -226,11 +230,11 @@ test('clears a guest draft on login and a student draft on logout', async () => 
   fill();
   await user.click(submit);
   await user.click(await screen.findByRole('link', { name: /My profile/ }));
-  expect(screen.getByLabelText(/Target role/)).toHaveValue('');
+  expect(await screen.findByLabelText(/Target role/)).toHaveValue('');
   enter();
   await user.click(button('Sign out'));
   await screen.findByText('You’re signed out.');
-  expect(screen.getByLabelText(/Target role/)).toHaveValue('');
+  expect(await screen.findByLabelText(/Target role/)).toHaveValue('');
 });
 
 test('checks identity on signed-in navigation and drops the old draft on account change', async () => {
@@ -238,13 +242,13 @@ test('checks identity on signed-in navigation and drops the old draft on account
   const user = open('/profile');
   await screen.findByText('Signed in');
   fireEvent.change(await screen.findByLabelText('Skill name'), { target: { value: 'Java' } });
-  fireEvent.change(screen.getByLabelText(/Target role/), { target: { value: 'QA' } });
+  fireEvent.change(await screen.findByLabelText('Target role'), { target: { value: 'QA' } });
   read.mockImplementation(() => active(2));
   await user.click(screen.getByRole('link', { name: /Study plan/ }));
   await screen.findByText(/switched to another session/);
   await user.click(screen.getByRole('link', { name: /My profile/ }));
   expect(await screen.findByLabelText('Skill name')).toHaveValue('');
-  expect(screen.getByLabelText(/Target role/)).toHaveValue('');
+  expect(await screen.findByLabelText(/Target role/)).toHaveValue('');
 });
 
 test('an old session read cannot undo logout and two clicks only send one DELETE', async () => {

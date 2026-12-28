@@ -1,3 +1,4 @@
+import { isCalendarDate } from '../calendar.js';
 import { ApiError, request } from './http.js';
 
 function checked(data, valid) {
@@ -26,6 +27,8 @@ function goal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) {
   const valid = goalRev === 0
     ? fields.every((value) => value === null)
     : revision(goalRev) && [targetRole, deadline, timeZone].every((value) => typeof value === 'string')
+      && targetRole.trim().length > 0 && [...targetRole].length <= 160
+      && timeZone.length > 0 && timeZone.length <= 64 && isCalendarDate(deadline)
       && Number.isInteger(dailyMinutes) && dailyMinutes >= 1 && dailyMinutes <= 1440;
   return checked({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, valid);
 }
@@ -90,6 +93,12 @@ export function createApiClient() {
     if (studentId !== owner) throw new ApiError('SESSION_CHANGED');
   }
 
+  async function readOwned(path, validate, signal, owner) {
+    const result = validate(await read(path, signal));
+    if (owner !== undefined) await checkOwner(owner, signal);
+    return result;
+  }
+
   async function write(method, path, payload, expected = 200, owner) {
     const transition = path === 'session';
     // Never queue an edit to be sent later under a different account.
@@ -135,16 +144,15 @@ export function createApiClient() {
     signIn: ({ email, password }) => write('POST', 'session', { email, password }),
     signOut: () => write('DELETE', 'session', undefined, 204),
     getSession,
-    async getProfile(signal, owner) {
-      const result = profile(await read('me/profile', signal));
-      if (owner !== undefined) await checkOwner(owner, signal);
-      return result;
-    },
+    getProfile: (signal, owner) => readOwned('me/profile', profile, signal, owner),
     saveProfile: ({ education, skills, profileRev }, owner) =>
       write('PUT', 'me/profile', { education, skills, profileRev }, 200, owner).then(profile),
-    getGoal: (signal) => read('me/goal', signal).then(goal),
-    saveGoal: ({ targetRole, deadline, dailyMinutes, timeZone, goalRev }) =>
-      write('PUT', 'me/goal', { targetRole, deadline, dailyMinutes, timeZone, goalRev },
-        goalRev === 0 ? 201 : 200).then(goal),
+    getGoal: (signal, owner) => readOwned('me/goal', goal, signal, owner),
+    async saveGoal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, owner) {
+      const payload = { targetRole, deadline, dailyMinutes, timeZone, goalRev };
+      const data = await write('PUT', 'me/goal', payload, goalRev === 0 ? 201 : 200, owner);
+      const result = goal(data);
+      return checked(result, result.goalRev > 0 && result.goalRev >= goalRev);
+    },
   };
 }

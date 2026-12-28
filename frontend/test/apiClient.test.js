@@ -77,6 +77,20 @@ test('concurrent preparation and edits share a single token request', async () =
   expect(JSON.parse(b.body)).toEqual(goal);
 });
 
+test('withholds a goal when the account changed during the read', async () => {
+  reply(goal);
+  reply({ studentId: 84 });
+  await expect(api.getGoal(undefined, student.studentId)).rejects.toMatchObject({ code: 'SESSION_CHANGED' });
+});
+
+test('rejects an empty creation response and a revision older than the submitted goal', async () => {
+  reply(token());
+  reply({ targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 }, 201);
+  await expect(api.saveGoal({ ...goal, goalRev: 0 })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  reply(goal);
+  await expect(api.saveGoal({ ...goal, goalRev: 2 })).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+});
+
 test('accepts the empty goal at revision zero and the 201 response on creation', async () => {
   const empty = { targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 };
   reply(empty);
