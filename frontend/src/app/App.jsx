@@ -7,6 +7,7 @@ import SignIn from '../features/account/SignIn.jsx';
 import { AccountAccess } from '../features/account/SessionUI.jsx';
 import useSession from '../features/account/useSession.js';
 import Profile from '../features/profile/Profile.jsx';
+import useStudentProfile from '../features/profile/useStudentProfile.js';
 import { Overview, SkillGaps, StudyPlan, TargetJob } from '../features/preview/WorkspacePages.jsx';
 import { AccountLayout, NotFound, WorkspaceLayout } from './Layouts.jsx';
 
@@ -46,15 +47,23 @@ export default function App() {
 function Screens({ session, api }) {
   // A new identity gets a fresh draft, including after a sign-out or expiry.
   const [draft, setDraft] = useState(null);
+  const profile = useStudentProfile(api, session);
+  const workspace = { ...session, savingProfile: profile.state.phase === 'saving' };
 
   return (
     <Routes>
-      <Route element={<WorkspaceLayout session={session} />}>
+      <Route element={<WorkspaceLayout session={workspace} />}>
         <Route index element={<Overview />} />
         <Route path="plan" element={<StudyPlan />} />
         <Route path="gaps" element={<SkillGaps />} />
         <Route path="job" element={<TargetJob hasDraft={draft !== null} onStart={setDraft} />} />
-        <Route path="profile" element={<Profile draft={draft} onChange={setDraft} />} />
+        <Route path="profile" element={
+          <Profile
+            draft={draft} onChange={setDraft}
+            guest={session.phase === 'guest'}
+            profile={session.phase === 'active' ? profile : null}
+          />
+        } />
       </Route>
       <Route element={<AccountLayout />}>
         <Route element={<AccountAccess session={session} />}>

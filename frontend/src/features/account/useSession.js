@@ -85,6 +85,18 @@ export default function useSession(api, enabled) {
     }
   }, [check, enabled, pathname, state.phase]);
 
+  const invalidate = useCallback((code) => {
+    if (writing.current) return;
+    read.current?.abort();
+    read.current = null;
+    if (code === 'SESSION_CHANGED') {
+      setState({ phase: 'checking', conflict: true });
+      void check();
+    } else {
+      setState({ phase: 'guest', notice: 'expired' });
+    }
+  }, [check]);
+
   async function change(credentials) {
     if (writing.current) return;
     // Even a response already on its way must not undo a newer login or logout.
@@ -119,5 +131,5 @@ export default function useSession(api, enabled) {
     return check();
   }
 
-  return { ...state, check, signIn: change, signOut: () => change() };
+  return { ...state, check, invalidate, signIn: change, signOut: () => change() };
 }

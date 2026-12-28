@@ -24,7 +24,7 @@ export function SessionNotice({ session }) {
     return <Alert className="mb-5 text-sm font-bold">You’re signed out.</Alert>;
   }
   if (session.notice === 'changed') {
-    return <Alert className="mb-5 text-sm">This browser switched to another session. The sample draft was reset.</Alert>;
+    return <Alert className="mb-5 text-sm">This browser switched to another session. Local drafts were reset.</Alert>;
   }
   return null;
 }
@@ -44,7 +44,7 @@ export function SessionActions({ session }) {
       <div>
         <p className="hidden font-bold text-ink wide:block">{studentId ? 'Signed in' : 'Guest preview'}</p>
         {studentId ? (
-          <button type="button" onClick={session.signOut} disabled={phase === 'signingOut'}>
+          <button type="button" onClick={session.signOut} disabled={phase === 'signingOut' || session.savingProfile}>
             <LogOut size={17} aria-hidden="true" />
             {phase === 'signingOut' ? 'Signing out…' : 'Sign out'}
           </button>

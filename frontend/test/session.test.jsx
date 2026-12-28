@@ -26,6 +26,9 @@ beforeEach(() => {
   csrf = vi.fn(() => Response.json({ headerName: 'X-CSRF-TOKEN', token: 'token-' + csrf.mock.calls.length }));
   vi.stubGlobal('fetch', (url, options) => {
     if (url === '/api/csrf') return csrf();
+    if (url === '/api/me/profile' && options.method === 'GET') {
+      return Response.json({ education: null, skills: [], profileRev: 0, skillRev: 0 });
+    }
     if (url !== '/api/session') throw new Error('Unexpected path');
     return { GET: read, POST: login, DELETE: logout }[options.method](options);
   });
@@ -200,11 +203,13 @@ test.each(['lost response', 'invalid response'])('recovers from a %s after login
 });
 
 test('restores a signed-in deep link, then clears its draft on session expiry', async () => {
-  read.mockImplementationOnce(() => active());
+  read.mockImplementation(() => active());
   open('/profile');
   expect(await screen.findByText('Signed in')).toBeInTheDocument();
+  await screen.findByLabelText('Skill name');
   const role = () => screen.getByLabelText(/Target role/);
   fireEvent.change(role(), { target: { value: 'QA' } });
+  read.mockImplementation(guest);
   fireEvent.focus(window);
   expect(await screen.findByRole('link', { name: 'Sign in again' })).toHaveAttribute('href', '/login');
   expect(role()).toHaveValue('');
@@ -229,13 +234,16 @@ test('clears a guest draft on login and a student draft on logout', async () => 
 });
 
 test('checks identity on signed-in navigation and drops the old draft on account change', async () => {
-  read.mockImplementationOnce(() => active(1)).mockImplementation(() => active(2));
+  read.mockImplementation(() => active(1));
   const user = open('/profile');
   await screen.findByText('Signed in');
+  fireEvent.change(await screen.findByLabelText('Skill name'), { target: { value: 'Java' } });
   fireEvent.change(screen.getByLabelText(/Target role/), { target: { value: 'QA' } });
+  read.mockImplementation(() => active(2));
   await user.click(screen.getByRole('link', { name: /Study plan/ }));
   await screen.findByText(/switched to another session/);
   await user.click(screen.getByRole('link', { name: /My profile/ }));
+  expect(await screen.findByLabelText('Skill name')).toHaveValue('');
   expect(screen.getByLabelText(/Target role/)).toHaveValue('');
 });
 
