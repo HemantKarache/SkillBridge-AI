@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMatch } from 'react-router';
 
 function sessionError(error) {
@@ -8,10 +8,10 @@ function sessionError(error) {
 // This hook lives with the identity-keyed screens. A draft survives in-app
 // navigation but cannot be reused by the next signed-in student.
 export default function useSavedEditor(session, {
-  read, write, editable, isDirty, readError, saveError, success,
+  read, write, editable, isDirty, readError, saveError, success, path = '/profile',
 }) {
   const { studentId, invalidate } = session;
-  const viewing = Boolean(useMatch('/profile')) && session.phase === 'active';
+  const viewing = Boolean(useMatch(path)) && session.phase === 'active';
   const [state, setState] = useState({ phase: 'loading' });
   const saving = useRef(false);
   const mounted = useRef(false);
@@ -51,9 +51,12 @@ export default function useSavedEditor(session, {
     return () => controller.abort();
   }, [dirty, editable, invalidate, phase, read, readError, studentId, viewing]);
 
-  function edit(changes) {
-    setState((current) => ({ ...current, note: '', issue: '', errors: {}, ...changes }));
-  }
+  const edit = useCallback((changes) => {
+    setState((current) => ({
+      ...current, note: '', issue: '', errors: {},
+      ...(typeof changes === 'function' ? changes(current) : changes),
+    }));
+  }, []);
 
   async function save(payload, pending = {}) {
     if (saving.current || phase !== 'ready') return;

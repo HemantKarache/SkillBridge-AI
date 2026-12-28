@@ -20,7 +20,7 @@ docker info --format 'Docker Engine {{.ServerVersion}}'
 ./mvnw -ntp clean verify
 ```
 
-Check that Maven reports Java 21. The first run downloads dependencies and container images. [MySqlTestConfiguration](../backend/src/test/java/io/github/hemantkarache/skillbridge/MySqlTestConfiguration.java) starts `mysql:8.4.13.1` with a generated password. Spring Boot obtains the connection from the container. Flyway applies the migration to the empty test database.
+Check that Maven reports Java 21. The first run downloads dependencies and container images. [MySqlTestConfiguration](../backend/src/test/java/io/github/hemantkarache/skillbridge/MySqlTestConfiguration.java) starts `mysql:8.4.13.1` with a generated password. Spring Boot obtains the connection from the container. Flyway applies both migrations to the empty test database.
 
 ### Colima on macOS
 
@@ -38,13 +38,13 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 216 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 235 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
 | `SkillbridgeApplicationTests` | 1 | The Spring application context loads. |
 | `HealthControllerTest` | 1 | MockMvc receives HTTP 200 and the expected JSON from `GET /api/health`. |
-| `DatabaseIntegrationTest` | 1 | Flyway records a successful V1 migration and all four student tables exist. |
+| `DatabaseIntegrationTest` | 1 | Flyway records V1 and V2 in order and all six student tables exist. |
 | `DatabaseConstraintTest` | 20 | MySQL enforces keys, relationships, field checks and revision rules. The suite checks study limits and transaction rollback. |
 | [AccountMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountMappingTest.java) | 1 | The account keeps its generated ID, normalised email and creation time after Hibernate reloads it. A direct SQL query checks the stored hash field. |
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
@@ -61,6 +61,8 @@ Expect 216 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ProfileApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileApiTest.java) | 8 | Exercise login, profile editing, student isolation, missing data, rollback and concurrent saves against MySQL. |
 | [ProfileMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileMappingTest.java) | 3 | The profile shares its account ID, loads education and distinct revisions, and can be removed without deleting the account. |
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
+| [JobUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobUpdateTest.java) | 10 | Check aliases, conflicting categories, manual entries, revisions, text limits and highlights. |
+| [JobApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/JobApiTest.java) | 9 | Verify permissions, reads and replacements, session isolation and concurrent confirmations in MySQL. |
 | [JobSkillFinderTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobSkillFinderTest.java) | 9 | Check the catalogue, aliases, word boundaries, match order and text positions. |
 | [JobSuggestionsControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/JobSuggestionsControllerTest.java) | 9 | Check authentication, CSRF, input limits and exact responses. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -142,6 +144,8 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `PUT /api/me/profile` | Require sign-in, a CSRF header and the current profile revision to save a [complete profile](#student-profile-api). |
 | `GET /api/me/goal` | Read the signed-in student's [study goal](#study-goal-api) or an empty form at revision zero. |
 | `PUT /api/me/goal` | Require sign-in, a CSRF header and the current goal revision to create or update the goal. |
+| `GET /api/me/job` | Return the signed-in student's [confirmed job](#confirmed-job-api) or an empty result. |
+| `PUT /api/me/job` | Confirm the posting and classified skills with a CSRF header and the latest job revision. |
 | `POST /api/me/job/suggestions` | Require sign-in and a CSRF header to [find skills in a posting](#job-skill-suggestions). |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
@@ -460,16 +464,65 @@ From `backend/`, run the focused tests without a database.
 ./mvnw -ntp '-Dtest=SkillNameTest,JobSkillFinderTest,JobSuggestionsControllerTest,ApiSecurityTest' test
 ```
 
+## Confirmed job API
+
+Sign in and read `GET /api/me/job`. A student with no confirmed posting gets HTTP 200 and `{"description":null,"skills":[],"jobRev":0}`. Reading and finding suggestions create no job rows. Only an explicit confirmation saves the posting.
+
+To confirm, send `PUT /api/me/job` with the session cookie, the current `X-CSRF-TOKEN` header and `Content-Type: application/json`. For example, a student can remove an irrelevant mention of SQL and add a manual GraphQL requirement.
+
+```json
+{
+  "description": "Use React.js to display data. SQL is optional.",
+  "skills": [
+    { "name": "React", "importance": "REQUIRED" },
+    { "name": "GraphQL", "importance": "PREFERRED" }
+  ],
+  "jobRev": 0
+}
+```
+
+- The session identifies the student. Query strings and extra JSON fields, including ownership and highlight offsets, are invalid. Use the [suggestion text limits](#job-skill-suggestions) and 1 to 100 skill entries with a visible, single-line name up to 160 code points. Each category must be `REQUIRED` or `PREFERRED`. An all-preferred job is valid.
+- The server uses the same [skill keys](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/SkillName.java) as the profile. Equal keys with the same importance retain the first spelling after trimming. Conflicting categories for equivalent names return HTTP 400 `CONFLICTING_IMPORTANCE`. Other validation errors use `INVALID_DESCRIPTION`, `INVALID_REVISION`, `INVALID_REQUIREMENTS` or `INVALID_REQUEST`.
+- The first confirmation returns HTTP 201 with `jobRev` 1. Later writes return HTTP 200. Use the revision from the latest reviewed response. Changing the description, spelling, set of skills or importance increments it once. Reordering the same entries leaves the revision and confirmation time unchanged.
+- Read and save responses include the full job with `start` and `end` added to each skill. Retained matches appear in posting order with UTF-16 offsets and an exclusive end. Other entries follow in key order with both offsets null. The example returns the React range from 0 to 8 and null offsets for GraphQL. Responses use `Cache-Control: no-store`.
+- The [service](../backend/src/main/java/io/github/hemantkarache/skillbridge/jobs/JobService.java) locks the account before checking the revision. It writes the posting, UTC confirmation time and replacement requirements in one transaction. A stale save returns HTTP 409 `JOB_CONFLICT`. Fetch the latest job and let the student choose a version before another write. Never retry an uncertain save automatically.
+
+Run the first command from `backend/` with Java 21. The second needs the [Docker setup](#run-the-tests).
+
+```sh
+./mvnw -ntp '-Dtest=JobUpdateTest,SkillNameTest,JobSkillFinderTest,JobSuggestionsControllerTest,ApiSecurityTest' test
+./mvnw -ntp '-Dtest=JobApiTest,DatabaseIntegrationTest' test
+```
+
 ## Run the development API
 
 The [dev profile](../backend/src/main/resources/application-dev.properties) connects to `jdbc:mysql://127.0.0.1:3307/skillbridge?sslMode=REQUIRED`. Use a local MySQL 8.4 server that accepts encrypted TCP connections. This [Connector/J mode](https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-security.html) requires encryption but leaves server identity verification off.
 
 | MySQL account | Environment variable | Responsibility |
 | --- | --- | --- |
-| `skillbridge_app` | `SKILLBRIDGE_APP_PASSWORD` | Read and write rows in the four student tables |
-| `skillbridge_migrator` | `SKILLBRIDGE_MIGRATOR_PASSWORD` | Create V1 tables and maintain the Flyway history |
+| `skillbridge_app` | `SKILLBRIDGE_APP_PASSWORD` | Read and write rows in the six student tables |
+| `skillbridge_migrator` | `SKILLBRIDGE_MIGRATOR_PASSWORD` | Create V1 and V2 tables and maintain the Flyway history |
 
-If the database and accounts are already configured, [start the server](#start-the-server). For a new local installation, follow the one-time setup first.
+Existing V1 installations need the following upgrade once. For a new installation, use [the one-time setup](#one-time-setup-for-an-empty-local-instance). Once V2 and the grants are in place, [start the server](#start-the-server) normally.
+
+### Upgrade a V1 installation
+
+Stop Spring Boot and leave MySQL running. In the local administrator session, verify the database with `SELECT VERSION(), @@port;` and check that V1 succeeded on port 3307. Use the existing accounts. Before starting the updated backend, allow Flyway to create the two additional tables.
+
+```sql
+GRANT CREATE, REFERENCES ON skillbridge.target_jobs TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.job_skills TO 'skillbridge_migrator'@'127.0.0.1';
+```
+
+[Start the server](#start-the-server). Wait for Flyway to apply V2 successfully. In the same administrator session, check the history and grant table access to the application.
+
+```sql
+SELECT version, script, success FROM skillbridge.flyway_schema_history ORDER BY installed_rank;
+GRANT SELECT, INSERT, UPDATE ON skillbridge.target_jobs TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON skillbridge.job_skills TO 'skillbridge_app'@'127.0.0.1';
+```
+
+[Verify the setup](#verify-the-setup). Keep V1, the existing accounts and their other grants intact. The upgrade needs no schema-wide grants.
 
 ### One-time setup for an empty local instance
 
@@ -486,6 +539,8 @@ GRANT CREATE, REFERENCES ON skillbridge.accounts TO 'skillbridge_migrator'@'127.
 GRANT CREATE, REFERENCES ON skillbridge.profiles TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE ON skillbridge.profile_skills TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE ON skillbridge.study_goals TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE, REFERENCES ON skillbridge.target_jobs TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.job_skills TO 'skillbridge_migrator'@'127.0.0.1';
 ```
 
 MySQL [requires CREATE for grants on future tables](https://dev.mysql.com/doc/refman/8.4/en/grant.html). For the first start only, allow the application account to select the empty development database. This temporary read grant also covers Flyway history once it exists. Keep this instance empty until you [replace the temporary grant](#finish-the-first-start).
@@ -514,7 +569,7 @@ In a Bash or Zsh terminal at the repository root, run this block. Both password 
 )
 ```
 
-Look for the active `dev` profile, a Flyway message for version 1 and Tomcat on port 8080. If you just created the accounts, stop the application with **Ctrl+C** and complete the next section. On later starts, go straight to [verification](#verify-the-setup).
+Look for the active `dev` profile, a Flyway message for version 2 and Tomcat on port 8080. If you just created the accounts, stop the application with **Ctrl+C** and complete the next section. On later starts, go straight to [verification](#verify-the-setup).
 
 ### Finish the first start
 
@@ -525,11 +580,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.accounts TO 'skillbridge_app
 GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.profiles TO 'skillbridge_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.profile_skills TO 'skillbridge_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.study_goals TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE ON skillbridge.target_jobs TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON skillbridge.job_skills TO 'skillbridge_app'@'127.0.0.1';
 REVOKE SELECT ON skillbridge.* FROM 'skillbridge_app'@'127.0.0.1';
 SHOW GRANTS FOR 'skillbridge_app'@'127.0.0.1';
 ```
 
-Check that the four table grants remain and there is no grant on `skillbridge.*` or `flyway_schema_history` for the application account. [Restart the server](#start-the-server). Flyway should validate V1 and report the schema is up to date.
+Check that the six table grants remain and there is no grant on `skillbridge.*` or `flyway_schema_history` for the application account. [Restart the server](#start-the-server). Flyway should validate V1 and V2 and report the schema is up to date.
 
 ### Verify the setup
 
@@ -538,13 +595,13 @@ In a second terminal, run `curl -i http://127.0.0.1:8080/api/health`. HTTP 200 a
 ```sql
 SELECT version, script, installed_by, success
 FROM skillbridge.flyway_schema_history
-WHERE version = '1';
+WHERE version IN ('1', '2') ORDER BY installed_rank;
 ```
 
-Expect one successful row for `V1__create_student_tables.sql`. A fresh session as `skillbridge_app` should see only the four student tables with `SHOW TABLES FROM skillbridge;`. An attempt to read Flyway history as that user should fail with error 1142.
+Expect successful rows for `V1__create_student_tables.sql` and `V2__create_confirmed_jobs.sql`. A fresh session as `skillbridge_app` should see only the six student tables with `SHOW TABLES FROM skillbridge;`. An attempt to read Flyway history as that user should fail with error 1142.
 
 ## Schema changes
 
-[Flyway V1](../backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates `accounts`, `profiles`, `profile_skills` and `study_goals`. The [database design](SkillBridge-AI-Database-Design.md) also describes planned tables. Use the migration files as the source of truth for the running schema.
+[Flyway V1](../backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates `accounts`, `profiles`, `profile_skills` and `study_goals`. [Flyway V2](../backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds `target_jobs` and `job_skills`. The [database design](SkillBridge-AI-Database-Design.md) also describes planned tables. Use the migration files as the source of truth for the running schema.
 
 [Spring Boot](https://docs.spring.io/spring-boot/how-to/data-initialization.html) runs Flyway with its own credentials in development. The [shared settings](../backend/src/main/resources/application.properties) require the database to exist before startup and disable Flyway's clean command. Hibernate uses `ddl-auto=validate` for mapped entities. Add future changes in a new versioned migration, review the grants it needs and run the full suite. Leave applied migrations unchanged.
