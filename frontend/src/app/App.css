@@ -77,7 +77,10 @@
     @apply flex items-center gap-3 text-sm text-muted wide:mt-auto wide:border-t wide:border-divider;
     @apply wide:px-3 wide:pt-5;
   }
-  .account-link a { @apply flex min-h-tap items-center gap-1.5 font-bold text-action hover:underline; }
+  .account-link a, .account-link button {
+    @apply flex min-h-tap cursor-pointer items-center gap-1.5 font-bold text-action hover:underline;
+    @apply disabled:cursor-default disabled:text-muted;
+  }
   .workspace-content {
     @apply mx-auto w-full max-w-[1200px] px-4 pt-6 fields:px-7 fields:pt-8 wide:px-10 wide:py-10;
   }

@@ -111,6 +111,20 @@ test('refreshes after login and logout, including a bodyless DELETE and 204', as
   expect(logout.headers['Content-Type']).toBeUndefined();
 });
 
+test('replaces a cached CSRF token after another tab switches students', async () => {
+  reply(token('initial'));
+  reply(student);
+  reply(token('old-student'));
+  reply({ studentId: 84 });
+  reply(token('new-student'));
+  send.mockResolvedValueOnce(new Response(null, { status: 204 }));
+  reply(token('guest'));
+  await api.signIn(credentials);
+  expect(await api.getSession()).toEqual({ studentId: 84 });
+  await api.signOut();
+  expect(send.mock.calls[5][1].headers['X-CSRF-TOKEN']).toBe('new-student');
+});
+
 test('keeps a confirmed login when refreshing fails and can prepare again', async () => {
   reply(token());
   reply(student);

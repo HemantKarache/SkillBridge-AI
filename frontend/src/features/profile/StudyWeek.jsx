@@ -75,7 +75,7 @@ export default function StudyWeek({ draft, onChange }) {
     >
       <h2 className="text-xl font-bold tracking-tight">Plan your study week</h2>
       <p className="mt-2.25 mb-5 text-muted card:mb-7">
-        This draft stays in this tab until you reset or reload. It won’t change the sample plan.
+        This draft stays in this tab. It clears when you reset, reload, sign in or sign out. It won’t change the sample plan.
       </p>
 
       <TextField

@@ -1,53 +1,69 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Route, Routes, useLocation } from 'react-router';
+import { Route, Routes, useLocation, useMatch } from 'react-router';
 import ApiCheck from '../api/ApiCheck.jsx';
 import { createApiClient } from '../api/client.js';
 import Register from '../features/account/Register.jsx';
+import SignIn from '../features/account/SignIn.jsx';
+import { AccountAccess } from '../features/account/SessionUI.jsx';
+import useSession from '../features/account/useSession.js';
 import Profile from '../features/profile/Profile.jsx';
 import { Overview, SkillGaps, StudyPlan, TargetJob } from '../features/preview/WorkspacePages.jsx';
-import { AccountLayout, NotFound, SignInPreview, WorkspaceLayout } from './Layouts.jsx';
+import { AccountLayout, NotFound, WorkspaceLayout } from './Layouts.jsx';
 
-function RouteEffects() {
+function RouteEffects({ phase, studentId }) {
   const { pathname } = useLocation();
   const previousPath = useRef(pathname);
+  const previousStudent = useRef(studentId);
 
   useLayoutEffect(() => {
     const heading = document.querySelector('main h1');
     if (!heading) return;
     document.title = `${heading.textContent} · SkillBridge AI`;
-    if (previousPath.current !== pathname) {
+    const changed = previousStudent.current && previousStudent.current !== studentId;
+    previousStudent.current = studentId;
+    if (previousPath.current !== pathname || changed) {
       previousPath.current = pathname;
       window.scrollTo(0, 0);
       heading.focus({ preventScroll: true });
     }
-  }, [pathname]);
+  }, [pathname, phase, studentId]);
 
   return null;
 }
 
 export default function App() {
   const [api] = useState(createApiClient);
-  // The preview draft survives route changes in this tab. Reloading clears it.
+  const diagnostic = useMatch('/dev/api');
+  const session = useSession(api, !diagnostic);
+  return (
+    <>
+      <RouteEffects phase={session.phase} studentId={session.studentId} />
+      <Screens key={session.studentId ?? 'guest'} session={session} api={api} />
+    </>
+  );
+}
+
+function Screens({ session, api }) {
+  // A new identity gets a fresh draft, including after a sign-out or expiry.
   const [draft, setDraft] = useState(null);
 
   return (
-    <>
-      <RouteEffects />
-      <Routes>
-        <Route element={<WorkspaceLayout />}>
-          <Route index element={<Overview />} />
-          <Route path="plan" element={<StudyPlan />} />
-          <Route path="gaps" element={<SkillGaps />} />
-          <Route path="job" element={<TargetJob hasDraft={draft !== null} onStart={setDraft} />} />
-          <Route path="profile" element={<Profile draft={draft} onChange={setDraft} />} />
-        </Route>
-        <Route element={<AccountLayout />}>
-          <Route path="login" element={<SignInPreview />} />
+    <Routes>
+      <Route element={<WorkspaceLayout session={session} />}>
+        <Route index element={<Overview />} />
+        <Route path="plan" element={<StudyPlan />} />
+        <Route path="gaps" element={<SkillGaps />} />
+        <Route path="job" element={<TargetJob hasDraft={draft !== null} onStart={setDraft} />} />
+        <Route path="profile" element={<Profile draft={draft} onChange={setDraft} />} />
+      </Route>
+      <Route element={<AccountLayout />}>
+        <Route element={<AccountAccess session={session} />}>
+          <Route path="login" element={<SignIn session={session} />} />
           <Route path="register" element={<Register api={api} />} />
-          {import.meta.env.DEV && <Route path="dev/api" element={<ApiCheck />} />}
-          <Route path="*" element={<NotFound />} />
         </Route>
-      </Routes>
-    </>
+        {import.meta.env.DEV && <Route path="dev/api" element={<ApiCheck />} />}
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
   );
 }

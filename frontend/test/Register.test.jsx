@@ -10,7 +10,12 @@ let send;
 
 beforeEach(() => {
   send = vi.fn();
-  vi.stubGlobal('fetch', send);
+  vi.stubGlobal('fetch', (path, options) => {
+    if (path === '/api/session' && options.method === 'GET') {
+      return Response.json({ code: 'AUTHENTICATION_REQUIRED' }, { status: 401 });
+    }
+    return send(path, options);
+  });
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
 });
 
@@ -24,10 +29,10 @@ function csrf(token = 'private-token') {
   reply({ headerName: 'X-CSRF-TOKEN', token });
 }
 
-function open() {
+async function open() {
   const user = userEvent.setup();
   render(<MemoryRouter initialEntries={['/register']}><App /></MemoryRouter>);
-  const email = screen.getByLabelText('Email address');
+  const email = await screen.findByLabelText('Email address');
   const password = screen.getByLabelText('Password');
   function fill() {
     fireEvent.change(email, { target: { value: address } });
@@ -37,7 +42,7 @@ function open() {
 }
 
 test('waits for a valid submission and focuses the first invalid field', async () => {
-  const { user, email, password, submit } = open();
+  const { user, email, password, submit } = await open();
   expect(document.title).toBe('Create account · SkillBridge AI');
   expect(email).toHaveAttribute('autocomplete', 'username');
   expect(password).toHaveAttribute('autocomplete', 'new-password');
@@ -54,7 +59,7 @@ test('waits for a valid submission and focuses the first invalid field', async (
 });
 
 test('shows inline feedback on blur and clears it as the student corrects the field', async () => {
-  const { user, email, password } = open();
+  const { user, email, password } = await open();
   await user.type(email, 'no@dot');
   await user.tab();
   expect(email).toHaveAccessibleDescription(/valid email address/);
@@ -70,7 +75,7 @@ test('shows inline feedback on blur and clears it as the student corrects the fi
 });
 
 test('reveals and hides the entered password without submitting', async () => {
-  const { user, password, fill } = open();
+  const { user, password, fill } = await open();
   fill();
   await user.click(screen.getByRole('button', { name: 'Show password' }));
   expect(password).toHaveAttribute('type', 'text');
@@ -81,7 +86,7 @@ test('reveals and hides the entered password without submitting', async () => {
 });
 
 test('submits by keyboard, confirms creation and stays signed out', async () => {
-  const { user, password, fill } = open();
+  const { user, password, fill } = await open();
   csrf();
   reply({ studentId: 4321 }, 201);
   fill();
@@ -89,6 +94,7 @@ test('submits by keyboard, confirms creation and stays signed out', async () => 
   await user.keyboard('{Enter}');
   const heading = await screen.findByRole('heading', { name: 'Account created' });
   expect(heading).toHaveFocus();
+  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
   expect(document.title).toBe('Account created · SkillBridge AI');
   expect(send.mock.calls.map(([path]) => path)).toEqual(['/api/csrf', '/api/accounts']);
   const request = send.mock.calls[1][1];
@@ -104,7 +110,7 @@ test('submits by keyboard, confirms creation and stays signed out', async () => 
 });
 
 test('blocks another submission and editing while a registration is pending', async () => {
-  const { user, email, password, fill, submit } = open();
+  const { user, email, password, fill, submit } = await open();
   csrf();
   let finish;
   send.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
@@ -126,7 +132,7 @@ test.each([
   ['INVALID_PASSWORD', 400, 'Password', /different password/],
   ['REGISTRATION_CONFLICT', 409, 'Email address', /another email/],
 ])('maps %s to the field and never displays server details', async (code, status, field, message) => {
-  const { user, fill, submit } = open();
+  const { user, fill, submit } = await open();
   csrf();
   reply({ code, message: 'private server detail' }, status);
   fill();
@@ -139,7 +145,7 @@ test.each([
 });
 
 test('sends no credentials when the initial token request fails and recovers on retry', async () => {
-  const { user, fill, submit } = open();
+  const { user, fill, submit } = await open();
   reply({ message: 'unexpected upstream error' }, 502);
   csrf();
   reply({ studentId: 12 }, 201);
@@ -155,7 +161,7 @@ test('sends no credentials when the initial token request fails and recovers on 
 });
 
 test('preserves input on CSRF expiry and fetches a fresh token only on explicit resubmission', async () => {
-  const { user, fill, password, submit } = open();
+  const { user, fill, password, submit } = await open();
   csrf();
   reply({ code: 'INVALID_CSRF_TOKEN' }, 403);
   csrf('replacement');
@@ -173,7 +179,7 @@ test('preserves input on CSRF expiry and fetches a fresh token only on explicit 
 
 test.each(['network failure', 'invalid success body', 'server error'])(
   'avoids claiming success or replaying a write after %s', async (failure) => {
-    const { user, fill, submit } = open();
+    const { user, fill, submit } = await open();
     csrf();
     if (failure === 'network failure') send.mockRejectedValueOnce(new TypeError('private detail'));
     if (failure === 'invalid success body') reply({ studentId: 'private detail' }, 201);
@@ -188,7 +194,7 @@ test.each(['network failure', 'invalid success body', 'server error'])(
 );
 
 test('a late success cannot replace the guest page after navigation', async () => {
-  const { user, fill, submit } = open();
+  const { user, fill, submit } = await open();
   csrf();
   let finish;
   send.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));

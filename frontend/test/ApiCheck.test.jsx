@@ -22,10 +22,12 @@ function open(path = '/dev/api') {
   return (name) => user.click(screen.getByRole('button', { name }));
 }
 
-test('keeps the sample workspace usable without contacting Spring Boot', () => {
+test('keeps the sample workspace usable if the session check fails', async () => {
+  send.mockRejectedValueOnce(new TypeError('offline'));
   open('/');
   expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument();
-  expect(send).not.toHaveBeenCalled();
+  expect(await screen.findByText(/couldn’t check your session/)).toBeInTheDocument();
+  expect(send.mock.calls.map(([url, options]) => [url, options.method])).toEqual([['/api/session', 'GET']]);
 });
 
 test('checks health before CSRF on demand and keeps the token off screen', async () => {

@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Student registration](#register-a-student) uses both.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student) and [sign-in](#sign-in-and-sign-out) use both.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Open [the development server](http://127.0.0.1:5173/). Stop it with **Ctrl+C**. 
 
 ## Check the API connection
 
-The guest workspace still runs on its own. The [development check](src/api/ApiCheck.jsx) makes requests only when you choose **Check connection**.
+The workspace checks the browser session when it opens. If Spring Boot is offline, a warning appears and you can still use the sample. The [development check](src/api/ApiCheck.jsx) makes requests only when you choose **Check connection**.
 
 1. In one terminal, [start the development API](../docs/SkillBridge-AI-Backend-Setup.md#start-the-server) with your configured local MySQL instance. Leave Spring Boot running on port 8080.
 2. In another terminal, run `npm run dev` from `frontend/` and open [the connection check](http://127.0.0.1:5173/dev/api).
@@ -37,16 +37,30 @@ The [registration form](src/features/account/Register.jsx) sends real requests. 
 1. Start Spring Boot and Vite as described [above](#check-the-api-connection). Open [Create account](http://127.0.0.1:5173/register) directly or choose **Sign in** and then **Create account** from the guest workspace.
 2. Submit an empty form. Check that the first invalid field receives focus and that both fields show instructions. Correct the email and try a short password. Invalid submissions stay in the browser.
 3. Use an unused address such as `learner+demo1@example.test` and a password of 15–128 characters. Choose **Create account** once. The app obtains a CSRF token if needed and sends only the email and password in the JSON body of `POST /api/accounts`.
-4. Look for **Account created**. The service returns HTTP 201 with a student ID. The form disappears and focus moves to the confirmation. **Explore as a guest** opens the sample workspace. Registration does not sign you in or copy your guest draft to the new profile.
+4. Look for **Account created**. The service returns HTTP 201 with a student ID. The form disappears and focus moves to the confirmation. Choose **Sign in** to use the account. **Explore as a guest** opens the sample workspace. Registration does not sign you in or copy your guest draft to the new profile.
 5. Optionally, return to the form and try the same email with different capitalisation. The API returns HTTP 409. Check that the form highlights the email field. Use only test data because [duplicate warnings can include the address](../docs/SkillBridge-AI-Backend-Setup.md#handling-failures).
 
 The [input checks](src/features/account/registration.js) mirror the [server rules](../docs/SkillBridge-AI-Backend-Setup.md#student-registration). The email key is trimmed and lowercased. The password keeps its spaces and case. Each Unicode code point counts once. The server validates the submitted values again.
 
 After a rejected CSRF token, submitting again requests a new token. The form never automatically resends a registration. If a response is lost, the account may already exist. Check the result before trying again. Keep credentials, cookies, request bodies and tokens out of screenshots.
 
+## Sign in and sign out
+
+Use a local test account. The [session API](../docs/SkillBridge-AI-Backend-Setup.md#student-sessions) has no login rate limit yet. Keep this setup local.
+
+1. Open [Sign in](http://127.0.0.1:5173/login). For an existing account, try a wrong password once. The form gives the same error for a wrong password and an unknown email. Correct the password and press Enter. Spaces and case matter.
+2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. The exercises, skill coverage and study draft are still examples. Signing in does not save them.
+3. Open **My profile** and reload. The page stays open and the session is restored. While signed in, opening `/login` or `/register` returns you to Overview.
+4. Choose **Sign out**. Look for **You’re signed out.** and the **Sign in** link. Reload or go Back and confirm that you remain a guest.
+5. To check expiry, sign in again and open the workspace in another tab in the same browser. Sign out there. Return to the first tab and look for **Your session ended**. Choose **Sign in again** to return to the form.
+
+[useSession](src/features/account/useSession.js) reads `GET /api/session` on startup, on return to the tab and on signed-in navigation. The development diagnostic page stays manual. No background timer keeps an idle session alive. Spring Boot expires sessions after 30 idle minutes or a server restart. A check that returns `AUTHENTICATION_REQUIRED` switches the workspace to guest mode. Replacing the student, ending the session or losing verification of a signed-in session clears the local draft.
+
+A connection failure cannot tell us whether a sign-in or sign-out took effect. **Check session** reads the current state without repeating a write. If **Sign out** is still visible after checking, choose it to finish signing out. The app keeps the returned student ID in memory and leaves the session cookie to the browser. It does not put passwords, IDs or tokens in browser storage or URLs.
+
 ## How the client works
 
-[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and passes it to the registration route. The diagnostic page creates a separate instance per check so it always exercises the network.
+[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it between registration and session management. The diagnostic page creates a separate instance per check so it always exercises the network.
 
 | Method | Request |
 | --- | --- |
@@ -56,7 +70,7 @@ After a rejected CSRF token, submitting again requests a new token. The form nev
 | `getProfile()`, `saveProfile(profile)` | `GET` and `PUT /api/me/profile`. Save education, skills and the last `profileRev`. |
 | `getGoal()`, `saveGoal(goal)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
 
-Call `prepare()` at the start of a connected session. A write also prepares the token if needed. Concurrent callers share one pending request. The browser manages the HttpOnly cookie and the client keeps the token in memory. It sends the token in `X-CSRF-TOKEN` only for POST, PUT and DELETE. Successful sign-in and sign-out start a fresh token request. If that request fails, the next write tries to obtain a token again.
+A write obtains the token if needed. You can also call `prepare()` explicitly. Concurrent callers share one pending request. The browser manages the HttpOnly cookie and the client keeps the token in memory. It sends the token in `X-CSRF-TOKEN` only for POST, PUT and DELETE. Successful sign-in and sign-out start a fresh token request. A session check that finds a different student discards the cached token. If that request fails, the next write tries to obtain a token again.
 
 [ApiError](src/api/http.js) carries a code, an HTTP status when available and recognised field names for invalid goals. The client never replays a write automatically.
 
@@ -76,12 +90,12 @@ Call `prepare()` at the start of a connected session. A write also prepares the 
 | `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
 | `/job` | Target job | Choose **Try this study goal** to start a draft with the example role and 120 minutes per day. If you already have a draft, choose **Open my draft** to return to it. |
 | `/profile` | My profile | Edit the weekly goal, copy the summary or reset the form. |
-| `/login` | Sign in preview | Continue to registration or the sample workspace. This screen does not accept credentials. |
+| `/login` | Sign in | [Sign in](#sign-in-and-sign-out), create an account or continue as a guest. |
 | `/register` | Create account | [Register a student](#register-a-student) or explore as a guest. |
 | `/dev/api` (development only) | API connection | [Check the API connection](#check-the-api-connection) without entering credentials. |
 | Other paths | Page not found | Choose **Back to overview** to recover from an unknown address. |
 
-The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing your own draft leaves the example unchanged. The draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting or reloading clears it. Text you copy stays on your clipboard.
+The [sample](src/features/preview/example.js) uses Thursday 24 December 2026 as its fixed reference day. The exercises and skill matches are read-only. Editing your own draft leaves the example unchanged. The draft stays in React state while you use the links or browser Back and Forward in the same tab. Resetting, reloading or switching accounts clears it. Text you copy stays on your clipboard.
 
 For deployment, configure the web server to serve `index.html` for frontend navigation requests such as `/plan` so direct links and reloads work. Keep static files and `/api/` requests outside this fallback. The in-app error page handles unknown frontend paths. It does not set the HTTP response status.
 
@@ -139,6 +153,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Session tests](test/session.test.jsx) cover sign-in, restoring a session, sign-out, stale requests, account changes and recovery from lost responses.
 - [Registration form tests](test/Register.test.jsx) use the real client with mocked HTTP responses to check submission, focus, errors, recovery and navigation. [Input tests](test/registration.test.js) cover email and password boundaries.
 - [API client tests](test/apiClient.test.js) exercise request formats, session changes, cancellation and errors with mocked fetch responses.
 - [Connection page tests](test/ApiCheck.test.jsx) cover the guest preview, pending and failed checks, token privacy and retry.
@@ -151,7 +166,7 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 
 ## Follow the code
 
-- [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also holds the editable study draft, sets the tab title and focuses the new page heading on navigation.
+- [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also sets the tab title and focuses the new page heading on navigation. The screens hold a draft for the current identity.
 - [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
 - [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
 - [StudyWeek](src/features/profile/StudyWeek.jsx) receives the draft and reports edits to its parent. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.
