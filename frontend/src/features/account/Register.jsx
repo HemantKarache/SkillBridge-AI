@@ -1,9 +1,10 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleCheck, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleCheck, LoaderCircle } from 'lucide-react';
 import { Link } from 'react-router';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import TextField from '../../components/ui/TextField.jsx';
+import PasswordField from './PasswordField.jsx';
 import { emailError, emailKey, passwordError } from './registration.js';
 
 function AccountCreated() {
@@ -19,12 +20,12 @@ function AccountCreated() {
       <CircleCheck size={42} className="text-success" aria-hidden="true" />
       <h1 ref={heading} tabIndex={-1}>Account created</h1>
       <p className="text-muted">
-        Your student profile is ready. Sign-in isn’t available yet.
-        You can explore the sample workspace as a guest.
+        Your student profile is ready. Sign in with the email and password you just used.
       </p>
-      <Link className="button button-primary" to="/">
-        Explore as a guest <ArrowRight size={18} aria-hidden="true" />
+      <Link className="button button-primary" to="/login" replace>
+        Sign in <ArrowRight size={18} aria-hidden="true" />
       </Link>
+      <Link className="text-link self-center text-sm" to="/">Explore as a guest</Link>
     </>
   );
 }
@@ -102,31 +103,20 @@ export default function Register({ api }) {
 
   if (phase === 'created') return <AccountCreated />;
 
-  const VisibilityIcon = visible ? EyeOff : Eye;
   return (
     <>
       <form method="post" noValidate onSubmit={submit} aria-labelledby="register-heading">
         <h1 id="register-heading" tabIndex={-1}>Create account</h1>
         <p className="mt-2 text-pretty text-muted">
-          We’ll save your new student profile. Sign-in is coming soon.
+          Create your student profile, then sign in.
         </p>
         <TextField
           {...field('email')} label="Email address" type="email" autoComplete="username"
           autoCapitalize="none" spellCheck={false} placeholder="you@example.com"
         />
-        <TextField
-          {...field('password')} label="Password" type={visible ? 'text' : 'password'}
-          autoComplete="new-password" autoCapitalize="none" spellCheck={false}
-          aria-describedby="password-hint"
-          endAction={
-            <button
-              type="button" disabled={busy} aria-label={visible ? 'Hide password' : 'Show password'}
-              onClick={() => setVisible(!visible)}
-              className="grid size-tap cursor-pointer place-items-center rounded-control text-muted hover:text-action focus-visible:outline-offset-[-4px]"
-            >
-              <VisibilityIcon size={20} aria-hidden="true" />
-            </button>
-          }
+        <PasswordField
+          {...field('password')} visible={visible} onVisibilityChange={setVisible}
+          autoComplete="new-password" aria-describedby="password-hint"
         />
         <p id="password-hint" className="mt-2 text-sm text-muted">Use 15–128 characters. Spaces count.</p>
         {errors.form && <Alert variant="error" className="mt-4 text-sm">{errors.form}</Alert>}
@@ -136,9 +126,12 @@ export default function Register({ api }) {
             : <>Create account <ArrowRight size={18} aria-hidden="true" /></>}
         </Button>
       </form>
-      <Link className="text-link self-center text-sm" to="/">
-        <ArrowLeft size={16} aria-hidden="true" /> Explore as a guest
-      </Link>
+      <div className="text-center text-sm text-muted">
+        <p>Already registered? <Link className="text-link" to="/login">Sign in</Link></p>
+        <Link className="text-link" to="/">
+          <ArrowLeft size={16} aria-hidden="true" /> Explore as a guest
+        </Link>
+      </div>
     </>
   );
 }

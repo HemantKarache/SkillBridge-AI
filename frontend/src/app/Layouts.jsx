@@ -1,9 +1,10 @@
 import {
-  ArrowLeft, ArrowRight, BriefcaseBusiness, ChartNoAxesColumn, CircleUserRound,
-  LayoutDashboard, ListChecks, LogIn, UserRound,
+  ArrowLeft, BriefcaseBusiness, ChartNoAxesColumn,
+  LayoutDashboard, ListChecks, UserRound,
 } from 'lucide-react';
 import { Link, NavLink, Outlet } from 'react-router';
 import bridge from '../assets/bridge.svg';
+import { SessionActions, SessionNotice } from '../features/account/SessionUI.jsx';
 import Card from '../components/ui/Card.jsx';
 
 const destinations = [
@@ -23,7 +24,7 @@ function Brand() {
   );
 }
 
-export function WorkspaceLayout() {
+export function WorkspaceLayout({ session }) {
   return (
     <div className="workspace">
       <a className="skip-link" href="#content">Skip to content</a>
@@ -39,19 +40,10 @@ export function WorkspaceLayout() {
             </NavLink>
           ))}
         </nav>
-        <div className="account-link">
-          <CircleUserRound className="hidden wide:block" size={33} aria-hidden="true" />
-          <div>
-            <p className="hidden font-bold text-ink wide:block">Guest preview</p>
-            <Link to="/login">
-              <LogIn size={17} className="wide:hidden" aria-hidden="true" />
-              Sign in
-              <ArrowRight size={16} className="hidden wide:block" aria-hidden="true" />
-            </Link>
-          </div>
-        </div>
+        <SessionActions session={session} />
       </header>
       <main className="workspace-content" id="content" tabIndex={-1}>
+        <SessionNotice session={session} />
         <Outlet />
       </main>
     </div>
@@ -77,22 +69,6 @@ export function AccountLayout() {
         </section>
       </Card>
     </main>
-  );
-}
-
-export function SignInPreview() {
-  return (
-    <>
-      <p className="eyebrow">Guest preview</p>
-      <h1 tabIndex={-1}>Sign in</h1>
-      <p className="text-muted">
-        Sign-in isn’t available yet. You can create a student account or explore the sample workspace.
-      </p>
-      <Link className="button button-primary" to="/register">
-        Create account <ArrowRight size={17} aria-hidden="true" />
-      </Link>
-      <Link className="text-link" to="/">Explore the workspace</Link>
-    </>
   );
 }
 

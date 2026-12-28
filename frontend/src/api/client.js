@@ -42,6 +42,7 @@ async function loadToken() {
 export function createApiClient() {
   // Share both the pending GET and its result. Never expose the token to a component.
   let csrf;
+  let sessionStudentId;
   let writes = 0;
   let changingSession = false;
 
@@ -65,9 +66,23 @@ export function createApiClient() {
     try {
       return await request(path, { signal });
     } catch (error) {
-      if (error.status === 401 && csrf === current) csrf = undefined;
+      if (error.status === 401 && csrf === current && !signal?.aborted) {
+        csrf = undefined;
+        sessionStudentId = undefined;
+      }
       throw error;
     }
+  }
+
+  async function getSession(signal) {
+    const current = csrf;
+    const session = student(await read('session', signal));
+    // A different tab can replace the browser's session between requests.
+    if (!signal?.aborted && !changingSession && current === csrf) {
+      if (sessionStudentId !== session.studentId) csrf = undefined;
+      sessionStudentId = session.studentId;
+    }
+    return session;
   }
 
   async function write(method, path, payload, expected = 200) {
@@ -82,10 +97,13 @@ export function createApiClient() {
       const token = await current;
       const data = await request(path, { method, token, body, expected });
       if (transition) {
+        const session = method === 'POST' ? student(data) : undefined;
+        sessionStudentId = session?.studentId;
         csrf = undefined;
         // The session change already succeeded. A failed refresh must not undo that
         // result. The next explicit write can try to obtain a token again.
         void prepare().catch(() => {});
+        return session;
       }
       return data;
     } catch (error) {
@@ -106,9 +124,9 @@ export function createApiClient() {
       return checked(data, data.application === 'SkillBridge AI' && data.status === 'UP');
     },
     register: ({ email, password }) => write('POST', 'accounts', { email, password }, 201).then(student),
-    signIn: ({ email, password }) => write('POST', 'session', { email, password }).then(student),
+    signIn: ({ email, password }) => write('POST', 'session', { email, password }),
     signOut: () => write('DELETE', 'session', undefined, 204),
-    getSession: (signal) => read('session', signal).then(student),
+    getSession,
     getProfile: (signal) => read('me/profile', signal).then(profile),
     saveProfile: ({ education, skills, profileRev }) =>
       write('PUT', 'me/profile', { education, skills, profileRev }).then(profile),
