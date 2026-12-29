@@ -1,10 +1,7 @@
 package io.github.hemantkarache.skillbridge.planning;
 
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.ArrayList;
 
 import io.github.hemantkarache.skillbridge.identity.Account;
 import jakarta.persistence.Column;
@@ -60,29 +57,11 @@ public class StudyGoal {
 
 	/** Validate the full proposal before changing any field on a managed entity. */
 	public void revise(String targetRole, LocalDate deadline, int dailyMinutes, String timeZone, Clock clock) {
-		var invalid = new ArrayList<String>();
-		String role = targetRole == null ? "" : targetRole.strip();
-		if (!validRole(role)) {
-			invalid.add("targetRole");
-		}
-		ZoneId zone = parseZone(timeZone);
-		if (zone == null) {
-			invalid.add("timeZone");
-		}
-		// Never guess the student's local date when the proposed zone is invalid.
-		if (deadline == null || deadline.getYear() < 1000 || deadline.getYear() > 9999
-				|| (zone != null && deadline.isBefore(LocalDate.ofInstant(clock.instant(), zone)))) {
-			invalid.add("deadline");
-		}
-		if (dailyMinutes < 1 || dailyMinutes > 1440) {
-			invalid.add("dailyMinutes");
-		}
-		if (!invalid.isEmpty()) {
-			throw new InvalidStudyGoal(invalid);
-		}
-
+		var window = StudyWindow.resolve(targetRole, deadline, dailyMinutes, timeZone, clock);
+		String role = window.targetRole();
+		String zone = window.zone().getId();
 		if (role.equals(this.targetRole) && deadline.equals(this.deadline)
-				&& dailyMinutes == this.dailyMinutes && zone.getId().equals(this.timeZone)) {
+				&& dailyMinutes == this.dailyMinutes && zone.equals(this.timeZone)) {
 			return;
 		}
 
@@ -91,25 +70,7 @@ public class StudyGoal {
 		this.targetRole = role;
 		this.deadline = deadline;
 		this.dailyMinutes = (short) dailyMinutes;
-		this.timeZone = zone.getId();
-	}
-
-	private static boolean validRole(String role) {
-		return role.codePointCount(0, role.length()) <= 160
-				&& role.codePoints().anyMatch(c -> !Character.isWhitespace(c) && !Character.isSpaceChar(c) && c != '\uFEFF')
-				&& role.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.SURROGATE
-						|| c == '\u2028' || c == '\u2029');
-	}
-
-	private static ZoneId parseZone(String input) {
-		if (input == null || input.isBlank() || input.length() > 64) {
-			return null;
-		}
-		try {
-			return ZoneId.of(input);
-		} catch (DateTimeException ex) {
-			return null;
-		}
+		this.timeZone = zone;
 	}
 
 	public Long getStudentId() {
