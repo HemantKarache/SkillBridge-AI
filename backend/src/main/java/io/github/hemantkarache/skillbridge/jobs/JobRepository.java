@@ -33,7 +33,7 @@ class JobRepository {
 		return new Saved(job.description(), job.revision(), skills(studentId));
 	}
 
-	private Map<String, JobUpdate.Skill> skills(long studentId) {
+	Map<String, JobUpdate.Skill> skills(long studentId) {
 		Map<String, JobUpdate.Skill> skills = new HashMap<>();
 		jdbc.query("SELECT skill_key, entered_name, importance FROM job_skills WHERE student_id = ?",
 				row -> {

@@ -172,9 +172,11 @@ function JobEditor({ api, session, editor }) {
           </form>
         ) : <HighlightedText source={review.source} skills={review.skills} />}
         <p className="mt-5 border-t border-divider pt-4 text-sm text-muted">
-          Confirm to save this posting and its requirements to your account.
-          Unconfirmed edits clear on reload or sign-out. Skill gaps still use the sample job.
+          Only confirmed requirements count toward your skill gaps. Unconfirmed edits clear on reload or sign-out.
         </p>
+        {saved.jobRev > 0 && (
+          <Link to="/gaps" className="text-link mt-2">View my skill gaps <ArrowRight size={16} aria-hidden="true" /></Link>
+        )}
         {!editing && review.skills.length > 0 && !review.input.trim() && (
           <CopyList key={JSON.stringify(review.skills)} skills={review.skills} />
         )}

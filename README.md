@@ -2,7 +2,7 @@
 
 SkillBridge AI helps students turn a software job description into a daily interview preparation plan. It compares the role's requirements with a student's skills, suggests what to practise next and shows what still fits after a missed study day.
 
-**Current stage · Confirmed job requirements.** [Create an account](frontend/README.md#register-a-student) and [sign in](frontend/README.md#sign-in-and-sign-out) to [edit education and skills](frontend/README.md#edit-a-student-profile) and [save a study goal](frontend/README.md#save-a-study-goal). Spring Boot saves each separately in MySQL. My profile shows how much study time is available through the deadline. On **Target job**, [review skills from a job description](frontend/README.md#review-a-target-job) and classify each skill as required or preferred. Choose **Confirm requirements** to save one posting and its reviewed list to your account. Unconfirmed edits clear on reload or sign-out. The dashboard, skill gaps and study plan still use sample data.
+**Current stage · Personal skill gaps.** [Create an account](frontend/README.md#register-a-student) and [sign in](frontend/README.md#sign-in-and-sign-out) to [edit education and skills](frontend/README.md#edit-a-student-profile) and [save a study goal](frontend/README.md#save-a-study-goal). Spring Boot saves each separately in MySQL. My profile shows how much study time is available through the deadline. On **Target job**, [review skills from a job description](frontend/README.md#review-a-target-job) and classify each skill as required or preferred. Choose **Confirm requirements** to save one posting and its reviewed list to your account. Unconfirmed edits clear on reload or sign-out. Open [Skill gaps](frontend/README.md#compare-your-skills) to see which required skills match your saved profile, which are missing and which are preferred. Overview and Study plan still show sample data.
 
 | Student task | API |
 | --- | --- |
@@ -10,10 +10,11 @@ SkillBridge AI helps students turn a software job description into a daily inter
 | Set a target role, deadline, daily minutes and time zone | [`GET` and `PUT /api/me/goal`](docs/SkillBridge-AI-Backend-Setup.md#study-goal-api) |
 | Suggest skills from a job description | [`POST /api/me/job/suggestions`](docs/SkillBridge-AI-Backend-Setup.md#job-skill-suggestions) |
 | Confirm or retrieve the reviewed posting | [`GET` and `PUT /api/me/job`](docs/SkillBridge-AI-Backend-Setup.md#confirmed-job-api) |
+| Compare saved skills with the confirmed job | [`GET /api/me/skill-gap`](docs/SkillBridge-AI-Backend-Setup.md#skill-gap-api) |
 
 Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. The profile, study goal and confirmed job have independent revisions so that an older tab cannot overwrite a newer save.
 
-[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in, saved profiles, saved goals and personal jobs require Spring Boot and MySQL. Existing V1 installations need [two new table grants for each database account](docs/SkillBridge-AI-Backend-Setup.md#upgrade-a-v1-installation). To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
+[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in, saved profiles, saved goals, personal jobs and comparisons require Spring Boot and MySQL. Existing V1 installations need [two new table grants for each database account](docs/SkillBridge-AI-Backend-Setup.md#upgrade-a-v1-installation). To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -64,14 +65,14 @@ Expect HTTP 200 with this response body.
 | Milestone | What a student will be able to do |
 | --- | --- |
 | V1 · Profile | Sign in and return to saved skills, a target role, a deadline and a daily study budget. |
-| V2 · Comparison | Paste one job description, correct suggested skills and confirm which are required or preferred. |
+| V2 · Comparison | Paste one job description, correct suggested skills and confirm which are required or preferred. Compare them with saved skills. |
 | V3 · Study plan | Schedule prerequisites first, track completed work and approve a revised plan after missing a session. |
 
 The first release will use a reviewed skill catalogue and scheduling rules that work without a paid AI service. Résumé analysis and AI mock interviews are later goals.
 
 ## Technical design
 
-The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates the student tables and [Flyway V2](backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds the confirmed job and its skills. The frontend uses React 19, Vite and a [Tailwind CSS theme](frontend/README.md#design-system). The design documents also cover planned features such as skill matching and scheduling.
+The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates the student tables and [Flyway V2](backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds the confirmed job and its skills. The frontend uses React 19, Vite and a [Tailwind CSS theme](frontend/README.md#design-system). The design documents also cover planned features such as scheduling and replanning.
 
 | Design question | Read more |
 | --- | --- |

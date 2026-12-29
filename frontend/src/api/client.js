@@ -74,6 +74,18 @@ function confirmedJob({ description, skills, jobRev }) {
   return { description, skills: reviewed, jobRev };
 }
 
+function skillGap({ matchedRequired, missingRequired, preferred, matchedCount, requiredCount, coveragePercent }) {
+  const groups = [matchedRequired, missingRequired, preferred];
+  checked(groups, groups.every((group) => Array.isArray(group) && group.length <= 100));
+  const names = [...matchedRequired, ...missingRequired, ...preferred];
+  checked(names, names.length <= 100 && names.every((name) =>
+    typeof name === 'string' && name.length > 0 && name.trim() === name && [...name].length <= 160
+    && !/[\p{Cc}\p{Cs}]/u.test(name)) && new Set(names.map(skillKey)).size === names.length);
+  return checked({ matchedRequired, missingRequired, preferred, matchedCount, requiredCount, coveragePercent },
+    matchedCount === matchedRequired.length && requiredCount === matchedCount + missingRequired.length
+    && coveragePercent === (requiredCount ? Math.round(100 * matchedCount / requiredCount) : null));
+}
+
 async function loadToken() {
   const { headerName, token } = await request('csrf');
   // The backend uses a single header. Never turn arbitrary server data into header names.
@@ -190,6 +202,7 @@ export function createApiClient() {
     getProfile: (signal, owner) => readOwned('me/profile', profile, signal, owner),
     saveProfile: ({ education, skills, profileRev }, owner) =>
       write('PUT', 'me/profile', { education, skills, profileRev }, 200, owner).then(profile),
+    getSkillGap: (signal, owner) => readOwned('me/skill-gap', skillGap, signal, owner),
     getJob: (signal, owner) => readOwned('me/job', confirmedJob, signal, owner),
     async confirmJob({ description, skills, jobRev }, owner) {
       if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');

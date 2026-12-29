@@ -68,6 +68,7 @@ public class ApiSecurityConfiguration {
 				paths.matcher(HttpMethod.GET, "/api/me/goal"),
 				paths.matcher(HttpMethod.PUT, "/api/me/goal"),
 				paths.matcher(HttpMethod.GET, "/api/me/job"),
+				paths.matcher(HttpMethod.GET, "/api/me/skill-gap"),
 				paths.matcher(HttpMethod.PUT, "/api/me/job"),
 				paths.matcher(HttpMethod.POST, "/api/me/job/suggestions"));
 		http

@@ -187,7 +187,8 @@ test('cancelling a text change restores the review and new suggestions replace i
 test('keeps a draft separate from the job used in the sample coverage', async () => {
   await review();
   change(category('SQL'), 'Required');
-  fireEvent.click(screen.getByRole('link', { name: /^Skill gaps/ }));
+  fireEvent.click(screen.getByRole('link', { name: /^Overview/ }));
+  fireEvent.click(screen.getByRole('link', { name: 'Review sample gaps' }));
   const example = screen.getByRole('link', { name: 'Review target job' });
   expect(example).toHaveAttribute('href', '/job/sample');
   fireEvent.click(example);

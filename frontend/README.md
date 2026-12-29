@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile), [saved study goals](#save-a-study-goal) and [job review and confirmation](#review-a-target-job) use both.
+The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile), [saved study goals](#save-a-study-goal), [job review and confirmation](#review-a-target-job) and [personal skill gaps](#compare-your-skills) use both.
 
 ## Run locally
 
@@ -60,7 +60,7 @@ A connection failure cannot tell us whether a sign-in or sign-out took effect. *
 
 ## Edit a student profile
 
-Use a local test account. **Save profile** updates education and skills together in the development database. The study goal on the same page has its own Save button. Profile edits leave the example job, study plan and skill coverage unchanged.
+Use a local test account. **Save profile** updates education and skills together in the development database. The study goal on the same page has its own Save button. Saving skills updates your personal comparison the next time you open **Skill gaps**. The sample workspace stays unchanged.
 
 1. [Sign in](#sign-in-and-sign-out) and open [My profile](http://127.0.0.1:5173/profile). A new account starts with blank education and no skills. Guests can try the weekly planner without loading a student profile.
 2. Enter `BE Computer Engineering`. Add `Java` and `React.js` with Enter or **Add**. Try `react` and check that you still have two skills. Type `Git` and choose **Save profile**. This includes the last name you typed. Reload and check that all three skills return.
@@ -102,15 +102,30 @@ On a V1 development database, [apply the V2 grants](../docs/SkillBridge-AI-Backe
 3. Choose **Required** or **Preferred** for each remaining skill. **Copy requirements** groups the list by category. If the browser blocks copying, select the text in the fallback field.
 4. Choose **Edit text**, change the posting and cancel. The previous review should return. A successful search for new text replaces it. A failed search lets you retry or cancel.
 5. Choose **Confirm requirements**. This saves the full description and 1 to 100 reviewed skills together. The app accepts a list with only preferred skills. Check for **Requirements confirmed.** and reload. Sign out and back in. Verify the saved categories, added skill and removed suggestion.
-6. Remove a skill and choose **Discard edits**. The last confirmed version should return. Visit **Skill gaps** to see the separate example. Personal coverage is still pending.
+6. Remove a skill and choose **Discard edits**. The last confirmed version should return. Choose **View my skill gaps** to compare the confirmed requirements with your saved profile.
 
 Each student has one confirmed job. Another confirmation replaces it. Finding and copying skills leave the saved version unchanged. Drafts survive in-app navigation in this tab and clear on reload, sign-out or an account change. Copied text can stay on the system clipboard after sign-out.
 
 To try a conflict, open the same confirmed job in two tabs, edit both and confirm the first. In the second, try to confirm and choose **Review latest job**. Compare the description and categories before choosing **Use saved job** or **Keep my draft**. Keeping a draft does not submit it. Confirm again to save your edits. If the connection drops during confirmation, check the latest job before retrying. A lost response may follow a successful save.
 
+## Compare your skills
+
+Sign in and open **Skill gaps** at `/gaps`. The [comparison page](src/features/comparison/SkillComparison.jsx) requests the [saved comparison](../docs/SkillBridge-AI-Backend-Setup.md#skill-gap-api) when you open it or return to the tab. It waits for a pending profile or job save. Drafts, study goals and completed exercises do not contribute to coverage.
+
+Try the following checks with a test account.
+
+1. Before confirming any job, look for **Set up target job**. A job with only preferred skills shows a review prompt and no percentage.
+2. Confirm Git, GraphQL, Java, React, REST APIs and Spring Boot as required. Mark Docker as preferred. An empty profile shows 0 of 6 and 0%.
+3. Save Git, Java, MySQL, React.js and Spring Boot on **My profile**. Look for **4 of 6 required skills matched** and **67%**. React.js matches React. GraphQL and REST APIs are missing. Docker appears separately.
+4. Switch GraphQL to preferred and visit **Skill gaps** before confirming. You should still see 67% with a draft notice. Return to the job and confirm. The new score is 4 of 5, or 80%.
+5. Add REST API to your profile and save. Check that coverage reaches 100% with no missing skills. Reload and check again.
+6. Choose **View sample comparison**. The sample remains 3 of 6 and links to the sample job. Choose **View my skill gaps** to return to your saved results.
+
+If a request fails, use **Retry comparison**. Signing out clears personal results and restores the guest example. The percentage describes overlap with skills you entered. It cannot tell you how proficient you are.
+
 ## How the client works
 
-[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management, profile editing and study goals. The diagnostic page creates a separate instance per check so it always exercises the network.
+[createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management, profile editing, study goals, jobs and comparisons. The diagnostic page creates a separate instance per check so it always exercises the network.
 
 | Method | Request |
 | --- | --- |
@@ -120,6 +135,7 @@ To try a conflict, open the same confirmed job in two tabs, edit both and confir
 | `getProfile(signal, owner)`, `saveProfile(profile, owner)` | `GET` and `PUT /api/me/profile`. The editor passes the current student ID for a local session check. The write sends only `education`, `skills` and `profileRev`. |
 | `getGoal(signal, owner)`, `saveGoal(goal, owner)` | `GET` and `PUT /api/me/goal`. The first save sends `goalRev: 0` and expects HTTP 201. Subsequent saves use the returned revision and expect HTTP 200. |
 | `suggestSkills(description, owner, signal)` | `POST /api/me/job/suggestions`. Check the current student before sending text. Validate the names and highlight positions before rendering. |
+| `getSkillGap(signal, owner)` | `GET /api/me/skill-gap`. Check unique skill groups, counts, coverage and session ownership before showing the result. |
 | `getJob(signal, owner)` | `GET /api/me/job`. Validate the description, revision, unique skills, categories and highlight positions. |
 | `confirmJob(job, owner)` | [`PUT /api/me/job`](../docs/SkillBridge-AI-Backend-Setup.md#confirmed-job-api). Send the description, names, importance and last reviewed revision. |
 
@@ -142,7 +158,8 @@ A write obtains the token if needed. You can also call `prepare()` explicitly. C
 | --- | --- | --- |
 | `/` | Overview | Open an exercise and compare plan progress (2 of 5) with skill coverage (3 of 6). |
 | `/plan` | Study plan | Open any exercise to see its completion check. |
-| `/gaps` | Skill gaps | Compare the matched and missing requirements. The preferred skill Docker is excluded from coverage. |
+| `/gaps` | Skill gaps | Signed-in students see their own comparison. Guests see the example. |
+| `/gaps/sample` | Sample skill gaps | Compare the sample profile with the internship. Docker is preferred and excluded from coverage. |
 | `/job` | Target job | Guests can try the example role at 120 minutes per day or return to a draft. Signed-in students can [review and confirm their own posting](#review-a-target-job). |
 | `/job/sample` | Sample target job | Review the internship used for the sample skill gaps. **Open my study goal** takes signed-in students to their goal without copying the example. |
 | `/profile` | My profile | Save education, skills and a separate study goal when signed in. Try a weekly goal as a guest. |
@@ -210,6 +227,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. To run only the preview tests, use `npm test -- test/StudyWeek.test.jsx`.
 
+- [Skill comparison tests](test/SkillComparison.test.jsx) cover scoring displays, empty states, sample links, drafts, pending saves, retries, late responses and account changes.
 - [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
 - [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
 - [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.

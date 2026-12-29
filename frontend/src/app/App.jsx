@@ -6,6 +6,7 @@ import Register from '../features/account/Register.jsx';
 import SignIn from '../features/account/SignIn.jsx';
 import { AccountAccess } from '../features/account/SessionUI.jsx';
 import useSession from '../features/account/useSession.js';
+import SkillComparison from '../features/comparison/SkillComparison.jsx';
 import useConfirmedJob from '../features/jobs/useConfirmedJob.js';
 import JobDraft from '../features/jobs/JobDraft.jsx';
 import Profile from '../features/profile/Profile.jsx';
@@ -64,7 +65,12 @@ function Screens({ session, api }) {
       <Route element={<WorkspaceLayout session={workspace} />}>
         <Route index element={<Overview signedIn={signedIn} />} />
         <Route path="plan" element={<StudyPlan signedIn={signedIn} />} />
-        <Route path="gaps" element={<SkillGaps signedIn={signedIn} />} />
+        <Route path="gaps" element={signedIn || session.phase === 'checking'
+          ? <SkillComparison api={api} session={session} dirty={profile.dirty || job.dirty}
+              saving={profile.state.phase === 'saving' || job.state.phase === 'saving'} />
+          : <SkillGaps />
+        } />
+        <Route path="gaps/sample" element={<SkillGaps signedIn={signedIn} />} />
         <Route path="job" element={signedIn
           ? <JobDraft api={api} session={session} editor={job} />
           : <TargetJob hasDraft={draft !== null} onStart={setDraft} />

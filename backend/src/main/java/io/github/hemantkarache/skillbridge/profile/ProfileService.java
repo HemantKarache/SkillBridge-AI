@@ -40,6 +40,11 @@ public class ProfileService {
 		return view(requireProfile(studentId), skills.findAllByStudentId(studentId));
 	}
 
+	@Transactional(readOnly = true)
+	public List<String> skillNames(long studentId) {
+		return skills.findAllByStudentId(studentId).stream().map(ProfileSkill::getEnteredName).toList();
+	}
+
 	@Transactional
 	public ProfileView update(long studentId, ProfileUpdate update) {
 		// Take the shared account lock before reading the revision, even for a possible no-op.
