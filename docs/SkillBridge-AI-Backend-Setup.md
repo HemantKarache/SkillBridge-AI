@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 253 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 281 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -67,6 +67,8 @@ Expect 253 tests in a full `clean verify` run, with zero failures, errors or ski
 | [SkillGapApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/SkillGapApiTest.java) | 7 | Check authentication, ownership, saved changes across sessions, response fields and unchanged revisions. |
 | [JobSkillFinderTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobSkillFinderTest.java) | 9 | Check the catalogue, aliases, word boundaries, match order and text positions. |
 | [JobSuggestionsControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/JobSuggestionsControllerTest.java) | 9 | Check authentication, CSRF, input limits and exact responses. |
+| [ExerciseCatalogueTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/ExerciseCatalogueTest.java) | 15 | Check release lookup, exercise content, storage limits, dependency order, missing references, cycles and immutable data. |
+| [ExerciseSelectorTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/ExerciseSelectorTest.java) | 13 | Check missing skills, aliases, shared prerequisites, completed work, empty results and unsupported skills. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
 | [ProfileSkillIdTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillIdTest.java) | 3 | Compare composite keys, check hash-based set membership and require an assigned student ID. |
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
@@ -531,6 +533,35 @@ Run the matcher tests from `backend/` with Java 21. The API tests also need the 
 ./mvnw -ntp '-Dtest=SkillMatcherTest,SkillNameTest' test
 ./mvnw -ntp '-Dtest=SkillGapApiTest,JobApiTest,ProfileApiTest' test
 ```
+
+## Exercise catalogue
+
+The [first release](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/ExerciseReleases.java), `exercises-1`, ships with the backend. It covers all 25 recognised skills with 27 exercises. A student can still confirm a skill outside that list. This stage adds pure Java selection rules. It changes no endpoints, tables or permissions.
+
+From `backend/`, run the focused tests with JDK 21. These two classes need neither Docker nor a running application.
+
+```sh
+./mvnw -ntp -Dtest=ExerciseCatalogueTest,ExerciseSelectorTest test
+```
+
+Expect 28 tests. The [reference scenario](SkillBridge-AI-SRS.md#6-reference-scenario-for-the-first-demo) demonstrates why an exercise can appear in more than one path.
+
+| Exercise | Prerequisites | Minutes |
+| --- | --- | ---: |
+| A · Review HTTP and REST | None | 60 |
+| B · Build a Spring Boot endpoint | A | 60 |
+| C · Handle an unknown skill | B | 60 |
+| D · Display skills in React | B | 60 |
+| E · Handle an error in React | C and D | 60 |
+
+[ExerciseSelector](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/ExerciseSelector.java) takes the saved comparison and the student's completed exercise keys. With REST APIs, Spring Boot and React missing, it selects A through E once each. B supplies the endpoint for both C and D. If A and B are complete, the result retains them as completed with 180 minutes still pending. With only REST API missing, the result is just A. Docker as a preferred skill adds no work.
+
+- Select by missing required skill, using the same aliases as the comparison. A job with no required skills needs review. Full coverage produces an empty selection.
+- Follow prerequisites by exercise key. An existing skill on a profile does not prove that the student has already built a particular exercise's output. A recorded completion satisfies that exercise and stops expansion along that path.
+- Keep unrecognised gaps such as GraphQL in the student's wording. Keep a 90-minute exercise whole even if a future scheduler has only 60 minutes available.
+- [ExerciseCatalogue](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/ExerciseCatalogue.java) validates the whole release. It orders prerequisites first and breaks ties by published position. A cycle reports every blocked key, including downstream tasks. Selection never writes to the database.
+
+Keep published releases immutable. When changing an estimate, title, prerequisite or order, add a new revision and retain the old one for [saved plans and completions](SkillBridge-AI-Database-Design.md). Reuse a key only for the same learning objective. Each [exercise](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/Exercise.java) needs a canonical skill, a title, a reason, a whole-minute estimate and a completion check.
 
 ## Run the development API
 
