@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 281 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 315 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -72,6 +72,8 @@ Expect 281 tests in a full `clean verify` run, with zero failures, errors or ski
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
 | [ProfileSkillIdTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/profile/ProfileSkillIdTest.java) | 3 | Compare composite keys, check hash-based set membership and require an assigned student ID. |
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
+| [StudyPlanSchedulerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanSchedulerTest.java) | 21 | Check priority, whole exercises, holds, day limits, missed days, completed work, deferrals and immutable previews. |
+| [StudyWindowTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyWindowTest.java) | 13 | Check local deadlines, historical estimates, midnight boundaries, daylight saving, skipped dates and invalid inputs. |
 | [StudyGoalTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalTest.java) | 15 | Check role length, local dates, zones, daily limits and revision changes. |
 | [StudyGoalRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalRepositoryTest.java) | 5 | Reload a goal, handle a missing goal, keep students' edits separate, reject invalid changes and renew an expired goal. |
 | [StudyGoalUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalUpdateTest.java) | 11 | Validate dates, minutes, revisions, input types and field errors at local midnight. |
@@ -558,10 +560,43 @@ Expect 28 tests. The [reference scenario](SkillBridge-AI-SRS.md#6-reference-scen
 
 - Select by missing required skill, using the same aliases as the comparison. A job with no required skills needs review. Full coverage produces an empty selection.
 - Follow prerequisites by exercise key. An existing skill on a profile does not prove that the student has already built a particular exercise's output. A recorded completion satisfies that exercise and stops expansion along that path.
-- Keep unrecognised gaps such as GraphQL in the student's wording. Keep a 90-minute exercise whole even if a future scheduler has only 60 minutes available.
+- Keep unrecognised gaps such as GraphQL in the student's wording. Keep a 90-minute exercise whole even if the daily limit is 60 minutes.
 - [ExerciseCatalogue](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/ExerciseCatalogue.java) validates the whole release. It orders prerequisites first and breaks ties by published position. A cycle reports every blocked key, including downstream tasks. Selection never writes to the database.
 
 Keep published releases immutable. When changing an estimate, title, prerequisite or order, add a new revision and retain the old one for [saved plans and completions](SkillBridge-AI-Database-Design.md). Reuse a key only for the same learning objective. Each [exercise](../backend/src/main/java/io/github/hemantkarache/skillbridge/catalogue/Exercise.java) needs a canonical skill, a title, a reason, a whole-minute estimate and a completion check.
+
+## Study plan scheduling
+
+The [scheduler](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanScheduler.java) calculates an immutable [schedule](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudySchedule.java) in memory. It has no HTTP endpoint or database writes. The Study plan screen still shows the example.
+
+From `backend/`, run the scheduling, goal and catalogue tests with Java 21. The six classes run without Docker.
+
+```sh
+./mvnw -ntp '-Dtest=StudyPlanSchedulerTest,StudyWindowTest,StudyGoalTest,StudyGoalUpdateTest,ExerciseSelectorTest,ExerciseCatalogueTest' test
+```
+
+Expect 88 cases, including 34 new scheduling and calendar tests.
+
+### Calculate a preview
+
+1. Create a scheduler for one student with the catalogue, proposed study goal, completion history keyed by exercise ID and a clock. [StudyWindow](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyWindow.java) shares validation with goal saves. It reads the clock once in the proposed zone. A past deadline requires a new date.
+2. Call `preview` with the current skill comparison for an initial plan or after a skill or job change. For a time change or missed day, call `reschedule` with the previous schedule and its catalogue release. This keeps membership and selection reasons, including completed prerequisites. Supply the full set of desired deferrals on each call. Only pending tasks in that plan can be deferred.
+3. The daily limit applies through the deadline, inclusive. Today's budget subtracts recorded minutes for all completions from local midnight up to, but excluding, the next local midnight. Even a task removed from the plan still counts against today's limit. The remaining budget cannot fall below zero.
+4. Each day takes the first ready exercise in published order that fits in the remaining minutes. After each placement, earlier entries can become eligible again. A short independent exercise can fill time that a longer one cannot use. This greedy rule may leave unused time.
+5. Read today's scheduled and available minutes, followed by future dates with work. Use `dayOn` to inspect any other date in the window without allocating every unused day. `movesFrom` identifies tasks assigned to different dates in both schedules. Review unscheduled work separately. Discarding a preview leaves the previous schedule intact.
+
+| Reason | Meaning |
+| --- | --- |
+| `DEFERRED` | The student explicitly set the exercise aside. It remains incomplete. |
+| `BLOCKED` | One or more direct prerequisites could not be scheduled. The result lists their keys. |
+| `TOO_LONG` | The exercise exceeds even a full day's budget. |
+| `NO_TIME` | The exercise fits a full day, but no eligible slot remains before or on the deadline. |
+
+Reasons use the precedence shown above. Missing skills without exercises stay in the selection's separate gap list and add no tasks to the progress count.
+
+### Reproduce a missed day
+
+For the [five reference exercises](#exercise-catalogue), day 1 contains A and B, day 2 contains C and D, and day 3 contains E. Each day allows 120 minutes. After completing A and B and missing day 2, a preview on day 3 moves C and D to that day and holds E with `NO_TIME`. Increasing the budget to 180 minutes fits C, D and E in order. Both previews retain the two completions and leave skill coverage unchanged.
 
 ## Run the development API
 
