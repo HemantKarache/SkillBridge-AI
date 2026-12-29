@@ -57,20 +57,26 @@ public class StudyGoal {
 
 	/** Validate the full proposal before changing any field on a managed entity. */
 	public void revise(String targetRole, LocalDate deadline, int dailyMinutes, String timeZone, Clock clock) {
-		var window = StudyWindow.resolve(targetRole, deadline, dailyMinutes, timeZone, clock);
+		apply(StudyWindow.resolve(targetRole, deadline, dailyMinutes, timeZone, clock));
+	}
+
+	boolean changesTime(StudyWindow window) {
+		return !window.deadline().equals(deadline) || window.dailyMinutes() != dailyMinutes
+				|| !window.zone().getId().equals(timeZone);
+	}
+
+	void apply(StudyWindow window) {
 		String role = window.targetRole();
-		String zone = window.zone().getId();
-		if (role.equals(this.targetRole) && deadline.equals(this.deadline)
-				&& dailyMinutes == this.dailyMinutes && zone.equals(this.timeZone)) {
+		if (role.equals(targetRole) && !changesTime(window)) {
 			return;
 		}
 
 		// The first proposal takes the revision from zero to one.
 		goalRev = Math.incrementExact(goalRev);
-		this.targetRole = role;
-		this.deadline = deadline;
-		this.dailyMinutes = (short) dailyMinutes;
-		this.timeZone = zone;
+		targetRole = role;
+		deadline = window.deadline();
+		dailyMinutes = (short) window.dailyMinutes();
+		timeZone = window.zone().getId();
 	}
 
 	public Long getStudentId() {

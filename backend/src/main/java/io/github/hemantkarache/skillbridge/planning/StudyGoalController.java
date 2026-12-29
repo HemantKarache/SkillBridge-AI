@@ -67,7 +67,7 @@ public class StudyGoalController {
 	@ExceptionHandler(StudyGoalException.class)
 	ResponseEntity<?> rejected(StudyGoalException failure) {
 		HttpStatus status = switch (failure.code()) {
-			case GOAL_CONFLICT -> HttpStatus.CONFLICT;
+			case GOAL_CONFLICT, PLAN_PREVIEW_REQUIRED -> HttpStatus.CONFLICT;
 			case ACCOUNT_NOT_FOUND -> HttpStatus.NOT_FOUND;
 			case INVALID_REQUEST, INVALID_REVISION -> HttpStatus.BAD_REQUEST;
 		};

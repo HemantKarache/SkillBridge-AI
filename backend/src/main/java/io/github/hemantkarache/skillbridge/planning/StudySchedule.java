@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import io.github.hemantkarache.skillbridge.planning.ExerciseSelector.Selection;
 import io.github.hemantkarache.skillbridge.planning.ExerciseSelector.Task;
@@ -67,6 +68,10 @@ record StudySchedule(String catalogueRevision, StudyWindow window, long minutesU
 				original.put(task.exercise().key(), day.date());
 			}
 		}
+		return movesFrom(original);
+	}
+
+	List<Move> movesFrom(Map<String, LocalDate> original) {
 		var moves = new ArrayList<Move>();
 		for (Day day : days) {
 			for (Task task : day.tasks()) {

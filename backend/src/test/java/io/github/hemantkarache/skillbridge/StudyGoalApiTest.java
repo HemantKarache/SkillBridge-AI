@@ -83,6 +83,8 @@ class StudyGoalApiTest {
 	@AfterEach
 	void removeTestStudents() {
 		for (long id : registered) {
+			jdbc.update("DELETE FROM study_plans WHERE student_id = ?", id);
+			jdbc.update("DELETE FROM target_jobs WHERE student_id = ?", id);
 			jdbc.update("DELETE FROM study_goals WHERE student_id = ?", id);
 			jdbc.update("DELETE FROM profiles WHERE student_id = ?", id);
 			jdbc.update("DELETE FROM accounts WHERE student_id = ?", id);
@@ -192,6 +194,17 @@ class StudyGoalApiTest {
 					Long.class, studentId)).isEqualTo(2L);
 			tx.setRollbackOnly();
 		});
+		expectGoal(student, goal("Developer", 1));
+	}
+
+	@Test
+	void anApprovedPlanRequiresPreviewBeforeChangingTheStudyBudget() throws Exception {
+		save(student, goal("Developer", 0)).andExpect(status().isCreated());
+		jdbc.update("INSERT INTO target_jobs VALUES (?, 'Developer', 1, UTC_TIMESTAMP(6))", studentId);
+		jdbc.update("INSERT INTO study_plans VALUES (?, 1, 0, 0, 1, 1, 'exercises-1', UTC_TIMESTAMP(6))", studentId);
+		String revised = goal("Developer", 1).replace("\"dailyMinutes\":120", "\"dailyMinutes\":90");
+		save(student, revised).andExpect(status().isConflict())
+				.andExpect(content().json("{\"code\":\"PLAN_PREVIEW_REQUIRED\"}", JsonCompareMode.STRICT));
 		expectGoal(student, goal("Developer", 1));
 	}
 
