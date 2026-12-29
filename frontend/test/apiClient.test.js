@@ -294,3 +294,28 @@ test('cancelling while fetching a token prevents a later job submission', async 
   await expect(result).rejects.toMatchObject({ code: 'CANCELLED' });
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+const comparison = {
+  matchedRequired: ['React'], missingRequired: ['Java'], preferred: ['Git'],
+  matchedCount: 1, requiredCount: 2, coveragePercent: 50,
+};
+
+test('reads the skill comparison without a body or CSRF request and verifies ownership', async () => {
+  reply({ ...comparison, description: 'unneeded' });
+  reply(student);
+  expect(await api.getSkillGap(undefined, 42)).toEqual(comparison);
+  expect(send.mock.calls.map(([path]) => path)).toEqual(['/api/me/skill-gap', '/api/session']);
+  expect(send.mock.calls[0][1]).toMatchObject({ method: 'GET', cache: 'no-store', body: undefined });
+});
+
+test('rejects inconsistent coverage, invalid groups and duplicate canonical skills', async () => {
+  for (const change of [
+    { matchedRequired: null }, { preferred: [2] }, { missingRequired: [''] }, { preferred: ['React.js'] },
+    { preferred: ['Git', 'GIT'] }, { matchedCount: true }, { requiredCount: 3 }, { coveragePercent: 51 },
+    { preferred: ['x'.repeat(161)] }, { preferred: Array.from({ length: 99 }, (_, i) => 'Skill ' + i) },
+    { missingRequired: [], matchedRequired: [], matchedCount: 0, requiredCount: 0, coveragePercent: 0 },
+  ]) {
+    reply({ ...comparison, ...change });
+    await expect(api.getSkillGap()).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+  }
+});

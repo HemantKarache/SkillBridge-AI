@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 235 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 253 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -63,6 +63,8 @@ Expect 235 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ProfileRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileRepositoryTest.java) | 3 | Save and reload an empty profile, handle an account with no profile and retrieve distinct education summaries by student ID. |
 | [JobUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobUpdateTest.java) | 10 | Check aliases, conflicting categories, manual entries, revisions, text limits and highlights. |
 | [JobApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/JobApiTest.java) | 9 | Verify permissions, reads and replacements, session isolation and concurrent confirmations in MySQL. |
+| [SkillMatcherTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/comparison/SkillMatcherTest.java) | 11 | Check aliases, distinct skills, rounding, manual names, empty results and ordering. |
+| [SkillGapApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/SkillGapApiTest.java) | 7 | Check authentication, ownership, saved changes across sessions, response fields and unchanged revisions. |
 | [JobSkillFinderTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/jobs/JobSkillFinderTest.java) | 9 | Check the catalogue, aliases, word boundaries, match order and text positions. |
 | [JobSuggestionsControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/JobSuggestionsControllerTest.java) | 9 | Check authentication, CSRF, input limits and exact responses. |
 | [SkillNameTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/catalogue/SkillNameTest.java) | 11 | Match the seven prototype aliases, preserve unknown names and reject blank names or overlong values. |
@@ -146,6 +148,7 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `PUT /api/me/goal` | Require sign-in, a CSRF header and the current goal revision to create or update the goal. |
 | `GET /api/me/job` | Return the signed-in student's [confirmed job](#confirmed-job-api) or an empty result. |
 | `PUT /api/me/job` | Confirm the posting and classified skills with a CSRF header and the latest job revision. |
+| `GET /api/me/skill-gap` | [Compare confirmed requirements](#skill-gap-api) with the signed-in student's saved skills. |
 | `POST /api/me/job/suggestions` | Require sign-in and a CSRF header to [find skills in a posting](#job-skill-suggestions). |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
@@ -492,6 +495,41 @@ Run the first command from `backend/` with Java 21. The second needs the [Docker
 ```sh
 ./mvnw -ntp '-Dtest=JobUpdateTest,SkillNameTest,JobSkillFinderTest,JobSuggestionsControllerTest,ApiSecurityTest' test
 ./mvnw -ntp '-Dtest=JobApiTest,DatabaseIntegrationTest' test
+```
+
+## Skill gap API
+
+After sign-in, send `GET /api/me/skill-gap` with the session cookie and no query string. The server derives the student ID from the session. It returns HTTP 401 for a missing session and HTTP 400 `INVALID_REQUEST` for a signed-in request with query parameters. Responses use `Cache-Control: no-store`.
+
+For example, a profile lists JavaScript and React.js. The confirmed job requires Java and React and lists Git as preferred. The API responds with HTTP 200 and the following JSON.
+
+```json
+{
+  "matchedRequired": ["React"],
+  "missingRequired": ["Java"],
+  "preferred": ["Git"],
+  "matchedCount": 1,
+  "requiredCount": 2,
+  "coveragePercent": 50
+}
+```
+
+[ComparisonService](../backend/src/main/java/io/github/hemantkarache/skillbridge/comparison/ComparisonService.java) reads both sets of skills in a single read-only transaction with repeatable read isolation. Each request uses the last committed profile and confirmed job visible to that snapshot. The response omits education, job text and identifiers. This read needs only the existing V2 permissions and leaves revisions unchanged.
+
+[SkillMatcher](../backend/src/main/java/io/github/hemantkarache/skillbridge/comparison/SkillMatcher.java) compares distinct keys using the shared catalogue. Each group uses the confirmed spelling in key order. Unknown manual entries can match by key. Coverage is the matched count divided by the required count, expressed as a whole percentage with halves rounded up. Preferred skills and extra profile skills never affect it.
+
+| Saved inputs | Result |
+| --- | --- |
+| No confirmed job | All three lists empty, both counts zero and `coveragePercent` null |
+| Only preferred skills | Preferred names retained, both counts zero and `coveragePercent` null |
+| At least one required skill and no profile skills | Every required skill missing and 0% coverage |
+| Every required skill matched | Empty missing list and 100% coverage |
+
+Run the matcher tests from `backend/` with Java 21. The API tests also need the [Docker setup](#run-the-tests).
+
+```sh
+./mvnw -ntp '-Dtest=SkillMatcherTest,SkillNameTest' test
+./mvnw -ntp '-Dtest=SkillGapApiTest,JobApiTest,ProfileApiTest' test
 ```
 
 ## Run the development API

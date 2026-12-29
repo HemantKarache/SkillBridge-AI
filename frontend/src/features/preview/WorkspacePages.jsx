@@ -3,6 +3,7 @@ import {
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import bridge from '../../assets/bridge.svg';
+import Ring from '../../components/ui/Ring.jsx';
 import Button from '../../components/ui/Button.jsx';
 import { days, job, today } from './example.js';
 
@@ -60,13 +61,7 @@ function ProgressRing({ label, value, total, unit, green = false }) {
   const percent = Math.round(value / total * 100);
   return (
     <div className="metric">
-      <div className={green ? 'ring-plot green' : 'ring-plot'}>
-        <svg viewBox="0 0 100 100" aria-hidden="true">
-          <circle cx="50" cy="50" r="45" />
-          <circle cx="50" cy="50" r="45" pathLength="100" strokeDasharray={`${percent} 100`} />
-        </svg>
-        <strong>{percent}%</strong>
-      </div>
+      <Ring percent={percent} green={green} />
       <strong>{label}</strong>
       <span>{value} of {total} {unit}</span>
     </div>
@@ -102,20 +97,22 @@ export function Overview({ signedIn }) {
       <div className="overview-panels">
         <DayPanel day={today} overview />
         <section className="panel flex flex-col">
-          <div className="panel-heading"><h2>Your progress</h2></div>
+          <div className="panel-heading"><h2>{signedIn ? 'Sample progress' : 'Your progress'}</h2></div>
           <div className="metrics">
             <ProgressRing label="Study plan" value={exercises.filter((item) => item.done).length}
               total={exercises.length} unit="complete" />
             <Coverage />
           </div>
-          <Link className="panel-link" to="/gaps">
-            Review skill gaps <ArrowRight size={16} aria-hidden="true" />
+          <Link className="panel-link" to={signedIn ? '/gaps/sample' : '/gaps'}>
+            {signedIn ? 'Review sample gaps' : 'Review skill gaps'} <ArrowRight size={16} aria-hidden="true" />
           </Link>
         </section>
       </div>
       <p className="preview-note">
         This example uses a three-day plan.{' '}
-        {signedIn ? <GoalLink /> : <Link to="/profile">Try your own weekly goal</Link>}
+        {signedIn ? (
+          <><GoalLink className="mr-5" /><Link to="/gaps">View my skill gaps</Link></>
+        ) : <Link to="/profile">Try your own weekly goal</Link>}
       </p>
     </>
   );
@@ -157,6 +154,7 @@ export function SkillGaps({ signedIn }) {
           <Skills label="Already matched" items={job.matched} />
           <Skills label="Required skills to practise" items={job.missing} />
           <Skills label="Preferred · excluded from coverage" items={job.preferred} />
+          {signedIn && <Link to="/gaps" className="text-link mt-5 mr-5">View my skill gaps</Link>}
           <Link to={signedIn ? '/job/sample' : '/job'} className="text-link mt-5">Review target job <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </section>
@@ -181,7 +179,7 @@ export function TargetJob({ signedIn, hasDraft, onStart }) {
         <Skills label="Required skills" items={[...job.matched, ...job.missing]} />
         <Skills label="Preferred skills" items={job.preferred} />
         <div className="mt-7 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <Link to="/gaps" className="button button-primary w-fit px-4">View skill gaps</Link>
+          <Link to={signedIn ? '/gaps/sample' : '/gaps'} className="button button-primary w-fit px-4">View skill gaps</Link>
           {signedIn ? <GoalLink className="text-link" /> : hasDraft
             ? <Link className="text-link" to="/profile">Open my draft</Link>
             : <Button variant="secondary" className="w-fit px-4" onClick={tryGoal}>Try this study goal</Button>}

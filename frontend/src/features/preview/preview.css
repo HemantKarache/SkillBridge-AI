@@ -35,9 +35,10 @@
   .next-day strong { @apply text-ink; }
   .metrics { @apply grid grow grid-cols-2 items-center gap-2 p-4; }
   .metric { @apply grid justify-items-center text-center text-sm; }
+  .metric .ring-plot { @apply mb-3; }
   .metric > span { @apply mt-1 text-[0.8rem] text-muted; }
   .ring-plot {
-    @apply relative mb-3 grid w-full max-w-[102px] place-items-center text-2xl tracking-[-0.04em];
+    @apply relative grid w-full max-w-[102px] place-items-center text-2xl tracking-[-0.04em];
   }
   .ring-plot > * { grid-area: 1 / 1; }
   .ring-plot svg { @apply w-full -rotate-90 fill-none stroke-action stroke-[8]; }

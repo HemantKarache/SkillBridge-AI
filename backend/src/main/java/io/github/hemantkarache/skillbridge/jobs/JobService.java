@@ -1,5 +1,7 @@
 package io.github.hemantkarache.skillbridge.jobs;
 
+import java.util.List;
+
 import io.github.hemantkarache.skillbridge.identity.StudentAccountLock;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -20,6 +22,17 @@ public class JobService {
 	public JobView read(long studentId) {
 		var saved = jobs.find(studentId);
 		return saved == null ? JobView.empty() : saved.view();
+	}
+
+	public record Requirement(String name, boolean required) {
+	}
+
+	// Comparison needs only confirmed rows, without the posting or its highlight offsets.
+	@Transactional(readOnly = true)
+	public List<Requirement> requirements(long studentId) {
+		return jobs.skills(studentId).values().stream()
+				.map(skill -> new Requirement(skill.name(), "REQUIRED".equals(skill.importance())))
+				.toList();
 	}
 
 	@Transactional
