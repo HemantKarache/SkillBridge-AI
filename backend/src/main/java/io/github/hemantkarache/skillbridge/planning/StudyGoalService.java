@@ -15,11 +15,14 @@ import static io.github.hemantkarache.skillbridge.planning.StudyGoalException.Co
 public class StudyGoalService {
 
 	private final StudyGoalRepository goals;
+	private final StudyPlanRepository plans;
 	private final StudentAccountLock accounts;
 	private final EntityManager entities;
 	private final Clock clock;
 
-	public StudyGoalService(StudyGoalRepository goals, StudentAccountLock accounts, EntityManager entities, Clock clock) {
+	StudyGoalService(StudyGoalRepository goals, StudentAccountLock accounts, EntityManager entities,
+			Clock clock, StudyPlanRepository plans) {
+		this.plans = plans;
 		this.goals = goals;
 		this.accounts = accounts;
 		this.entities = entities;
@@ -48,7 +51,12 @@ public class StudyGoalService {
 			goal = goals.save(StudyGoal.create(owner, update.targetRole(), update.deadline(),
 					update.dailyMinutes(), update.timeZone(), clock));
 		} else {
-			goal.revise(update.targetRole(), update.deadline(), update.dailyMinutes(), update.timeZone(), clock);
+			var window = StudyWindow.resolve(update.targetRole(), update.deadline(), update.dailyMinutes(),
+					update.timeZone(), clock);
+			if (goal.changesTime(window) && plans.exists(studentId)) {
+				throw new StudyGoalException(StudyGoalException.Code.PLAN_PREVIEW_REQUIRED);
+			}
+			goal.apply(window);
 		}
 		return StudyGoalView.from(goal);
 	}

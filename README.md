@@ -4,7 +4,7 @@ SkillBridge AI helps students turn a software job description into a daily inter
 
 **Current stage · Personal skill gaps.** [Create an account](frontend/README.md#register-a-student) and [sign in](frontend/README.md#sign-in-and-sign-out) to [edit education and skills](frontend/README.md#edit-a-student-profile) and [save a study goal](frontend/README.md#save-a-study-goal). Spring Boot saves each separately in MySQL. My profile shows how much study time is available through the deadline. On **Target job**, [review skills from a job description](frontend/README.md#review-a-target-job) and classify each skill as required or preferred. Choose **Confirm requirements** to save one posting and its reviewed list to your account. Unconfirmed edits clear on reload or sign-out. Open [Skill gaps](frontend/README.md#compare-your-skills) to see which required skills match your saved profile, which are missing and which are preferred. Overview and Study plan still show sample data.
 
-The backend now has a [versioned exercise catalogue](docs/SkillBridge-AI-Backend-Setup.md#exercise-catalogue) with 27 exercises across 25 skills. The selection rules turn missing required skills into an ordered list of practice tasks and identify gaps without exercises. The [Java scheduler](docs/SkillBridge-AI-Backend-Setup.md#study-plan-scheduling) fits whole exercises into local study days, explains what cannot fit and recalculates pending work after a missed day. The scheduler runs in tests. The API, saving schedules and the personal Study plan screen are still in development.
+The backend now has a [versioned exercise catalogue](docs/SkillBridge-AI-Backend-Setup.md#exercise-catalogue) with 27 exercises across 25 skills. The selection rules turn missing required skills into an ordered list of practice tasks and identify gaps without exercises. The [Java scheduler](docs/SkillBridge-AI-Backend-Setup.md#study-plan-scheduling) fits whole exercises into local study days, explains what cannot fit and recalculates pending work after a missed day. A [planning service](docs/SkillBridge-AI-Backend-Setup.md#saved-study-plans) stores approved schedules in MySQL and keeps completed work through revisions. Plan operations are internal to the backend. The plan API and personal Study plan screen are still in development.
 
 | Student task | API |
 | --- | --- |
@@ -16,7 +16,7 @@ The backend now has a [versioned exercise catalogue](docs/SkillBridge-AI-Backend
 
 Fetch [a CSRF token](docs/SkillBridge-AI-Backend-Setup.md#browser-security) before the first write and refresh it after login and logout. The profile, study goal and confirmed job have independent revisions so that an older tab cannot overwrite a newer save.
 
-[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in, saved profiles, saved goals, personal jobs and comparisons require Spring Boot and MySQL. Existing V1 installations need [two new table grants for each database account](docs/SkillBridge-AI-Backend-Setup.md#upgrade-a-v1-installation). To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
+[Run the guest workspace](frontend/README.md) to explore a sample internship, study plan and skill gaps. Open **My profile** to try a weekly time budget and copy your goal. The draft survives navigation in the same tab and clears on reload or a change of student. The guest workspace works without the backend. Registration, sign-in, saved profiles, saved goals, personal jobs and comparisons require Spring Boot and MySQL. Before starting the updated backend on an existing database, follow the upgrade steps for [V2](docs/SkillBridge-AI-Backend-Setup.md#upgrade-a-v2-installation) or [V1](docs/SkillBridge-AI-Backend-Setup.md#upgrade-a-v1-installation). To verify the connection to Spring Boot, [check the API locally](frontend/README.md#check-the-api-connection). The separate HTML prototype below demonstrates the proposed editing and scheduling flows.
 
 ![Desktop overview and phone study plan for a Java full-stack internship, showing two completed exercises and three matched skills](docs/design/SkillBridge-AI-Workspace.png)
 
@@ -42,7 +42,7 @@ cd backend
 ./mvnw -ntp clean verify
 ```
 
-On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check session ID rotation, logout, CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, competing profile and goal saves, student isolation and study deadlines in the student's local time zone.
+On Windows PowerShell, use `.\mvnw.cmd` in place of `./mvnw`. The [automated tests](docs/SkillBridge-AI-Backend-Setup.md#what-the-tests-cover) cover application startup, the health endpoint, Flyway migrations, MySQL constraints and persistence. They check session ID rotation, logout, CSRF tokens across sessions, registration responses, password hashing, concurrent registration with the same email, transaction rollback, skill aliases, competing profile and goal saves, student isolation, local deadlines, concurrent plan approvals and completion retries.
 
 ## Run the backend locally
 
@@ -74,7 +74,7 @@ The first release will use a reviewed skill catalogue and scheduling rules that 
 
 ## Technical design
 
-The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates the student tables and [Flyway V2](backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds the confirmed job and its skills. The frontend uses React 19, Vite and a [Tailwind CSS theme](frontend/README.md#design-system). The design documents also cover planned features such as scheduling and replanning.
+The backend uses Java 21, Spring Boot, Spring Security, Spring Data JPA and Hibernate. [Flyway V1](backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates the student tables and [Flyway V2](backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds the confirmed job and its skills. [Flyway V3](backend/src/main/resources/db/migration/V3__create_study_plans.sql) stores approved plans, task placements, gaps without exercises and completion records. The frontend uses React 19, Vite and a [Tailwind CSS theme](frontend/README.md#design-system).
 
 | Design question | Read more |
 | --- | --- |

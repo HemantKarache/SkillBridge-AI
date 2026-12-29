@@ -20,7 +20,7 @@ docker info --format 'Docker Engine {{.ServerVersion}}'
 ./mvnw -ntp clean verify
 ```
 
-Check that Maven reports Java 21. The first run downloads dependencies and container images. [MySqlTestConfiguration](../backend/src/test/java/io/github/hemantkarache/skillbridge/MySqlTestConfiguration.java) starts `mysql:8.4.13.1` with a generated password. Spring Boot obtains the connection from the container. Flyway applies both migrations to the empty test database.
+Check that Maven reports Java 21. The first run downloads dependencies and container images. [MySqlTestConfiguration](../backend/src/test/java/io/github/hemantkarache/skillbridge/MySqlTestConfiguration.java) starts `mysql:8.4.13.1` with a generated password. Spring Boot obtains the connection from the container. Flyway applies all three migrations to the empty test database.
 
 ### Colima on macOS
 
@@ -38,13 +38,13 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 315 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 337 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
 | `SkillbridgeApplicationTests` | 1 | The Spring application context loads. |
 | `HealthControllerTest` | 1 | MockMvc receives HTTP 200 and the expected JSON from `GET /api/health`. |
-| `DatabaseIntegrationTest` | 1 | Flyway records V1 and V2 in order and all six student tables exist. |
+| `DatabaseIntegrationTest` | 1 | Flyway records V1 through V3 in order and all ten application tables exist. |
 | `DatabaseConstraintTest` | 20 | MySQL enforces keys, relationships, field checks and revision rules. The suite checks study limits and transaction rollback. |
 | [AccountMappingTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountMappingTest.java) | 1 | The account keeps its generated ID, normalised email and creation time after Hibernate reloads it. A direct SQL query checks the stored hash field. |
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
@@ -78,7 +78,8 @@ Expect 315 tests in a full `clean verify` run, with zero failures, errors or ski
 | [StudyGoalRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalRepositoryTest.java) | 5 | Reload a goal, handle a missing goal, keep students' edits separate, reject invalid changes and renew an expired goal. |
 | [StudyGoalUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalUpdateTest.java) | 11 | Validate dates, minutes, revisions, input types and field errors at local midnight. |
 | [StudyGoalControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/StudyGoalControllerTest.java) | 11 | Check sign-in, CSRF, request shape, ownership, response fields and HTTP status. |
-| [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 10 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback and concurrent creates and updates. |
+| [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 11 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback, competing saves and the preview requirement. |
+| [StudyPlanPersistenceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanPersistenceTest.java) | 21 | Reload plans, preserve credit, check ownership and constraints, roll back a failed approval and test competing writes. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -414,6 +415,7 @@ A past date and a zero budget produce HTTP 400 with the following response. Mark
 | 403 | `INVALID_CSRF_TOKEN` | Fetch the token for the current session and let the student retry. |
 | 404 | `ACCOUNT_NOT_FOUND` | The save could not find the account. Check the session before retrying. |
 | 409 | `GOAL_CONFLICT` | Reload the saved goal, keep the draft and let the student resolve the differences. |
+| 409 | `PLAN_PREVIEW_REQUIRED` | The student already has an approved plan. Change time settings through plan preview and approval. |
 
 For example, two tabs may both read revision 0. The first tab saves a goal at revision 1. The second tab receives HTTP 409 even if it submits the same values. A repeat with the **current** revision and unchanged values keeps that revision.
 
@@ -434,11 +436,11 @@ goals.save(goal);
 - The clock supplies the instant. The student's chosen time zone determines today's date. At 18:30 UTC on 31 May it is already 1 June in Kolkata, so a new deadline of 31 May is too early there. An expired goal stays readable.
 - A goal starts at revision 1. Call `revise` once with all proposed values on the loaded goal. Changing several fields together advances the revision once. A valid unchanged proposal leaves it alone. An invalid edit leaves every saved value intact.
 
-The [goal service](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalService.java) first [locks the account](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentAccountLock.java) in the save transaction. This coordinates even the first save, when no goal exists to lock. The service checks the revision while holding the lock, validates the proposal and commits the settings and revision together. When saved schedules are introduced, changes to time settings on an existing plan will require [preview and confirmation](SkillBridge-AI-System-Architecture.md).
+The [goal service](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyGoalService.java) first [locks the account](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/StudentAccountLock.java) in the save transaction. This coordinates even the first save, when no goal exists to lock. The service checks the revision while holding the lock, validates the proposal and commits the settings and revision together. A student without an approved plan can still change any setting. Once a plan exists, only [plan approval](#saved-study-plans) can change the deadline, daily limit or zone. An unchanged save still succeeds.
 
 ### Run the study goal tests
 
-From `backend/`, run the 37 domain, input and controller cases with Java 21. The second command runs the 15 MySQL cases with the [Docker setup](#run-the-tests) active.
+From `backend/`, run the 37 domain, input and controller cases with Java 21. The second command runs the 16 MySQL cases with the [Docker setup](#run-the-tests) active.
 
 ```sh
 ./mvnw -ntp '-Dtest=StudyGoalTest,StudyGoalUpdateTest,StudyGoalControllerTest' test
@@ -598,35 +600,87 @@ Reasons use the precedence shown above. Missing skills without exercises stay in
 
 For the [five reference exercises](#exercise-catalogue), day 1 contains A and B, day 2 contains C and D, and day 3 contains E. Each day allows 120 minutes. After completing A and B and missing day 2, a preview on day 3 moves C and D to that day and holds E with `NO_TIME`. Increasing the budget to 180 minutes fits C, D and E in order. Both previews retain the two completions and leave skill coverage unchanged.
 
+## Saved study plans
+
+[StudyPlanService](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanService.java) runs inside the backend. There are no plan routes yet. The sample Study plan page makes no writes. Running the migration creates empty tables and leaves existing student records in place.
+
+1. Read a saved plan without rescheduling it, even after its deadline. Each task uses the release recorded at approval. Check `needsReview` to see if the skill set, goal, job or catalogue has changed.
+2. Preview against one consistent snapshot. Supply a proposed goal or reuse the saved goal, and supply the full set of deferrals. A student needs a goal and a confirmed job with at least one required skill. Closing the preview writes nothing.
+3. Approve under the same account lock used by profile, goal and job writes. A changed input revision, new approval, completion or local calendar day invalidates the preview. Recalculate from saved inputs before writing. Commit settings, revisions, ordered task slots and unsupported gaps together.
+4. Credit a current task once. A retry returns the original UTC time and estimate. Replacing the plan keeps completion history, even if no exercises remain. Progress counts only current tasks with matching completions. Profile skills stay unchanged.
+
+For example, if two tabs approve the same preview, one saves it. The other receives `PLAN_CONFLICT` and needs a new preview. If two tabs complete the same task, they both receive the same completion and the progress revision advances once.
+
+### Test plan storage
+
+Run this from `backend/` with [Docker available](#run-the-tests). These 33 cases use disposable MySQL databases. Leave the development server stopped until its accounts have the grants below.
+
+```sh
+./mvnw -ntp '-Dtest=DatabaseIntegrationTest,StudyPlanPersistenceTest,StudyGoalApiTest' test
+```
+
 ## Run the development API
 
 The [dev profile](../backend/src/main/resources/application-dev.properties) connects to `jdbc:mysql://127.0.0.1:3307/skillbridge?sslMode=REQUIRED`. Use a local MySQL 8.4 server that accepts encrypted TCP connections. This [Connector/J mode](https://dev.mysql.com/doc/connector-j/en/connector-j-connp-props-security.html) requires encryption but leaves server identity verification off.
 
 | MySQL account | Environment variable | Responsibility |
 | --- | --- | --- |
-| `skillbridge_app` | `SKILLBRIDGE_APP_PASSWORD` | Read and write rows in the six student tables |
-| `skillbridge_migrator` | `SKILLBRIDGE_MIGRATOR_PASSWORD` | Create V1 and V2 tables and maintain the Flyway history |
+| `skillbridge_app` | `SKILLBRIDGE_APP_PASSWORD` | Read and write application rows with per-table grants |
+| `skillbridge_migrator` | `SKILLBRIDGE_MIGRATOR_PASSWORD` | Create V1 through V3 tables and maintain the Flyway history |
 
-Existing V1 installations need the following upgrade once. For a new installation, use [the one-time setup](#one-time-setup-for-an-empty-local-instance). Once V2 and the grants are in place, [start the server](#start-the-server) normally.
+For an existing database, stop Spring Boot, leave MySQL running and use the local administrator session. Check the port and migration history before granting access. Keep the existing accounts and grants. For an empty database, skip to [one-time setup](#one-time-setup-for-an-empty-local-instance).
+
+```sql
+SELECT VERSION(), @@port;
+SELECT version, script, success FROM skillbridge.flyway_schema_history ORDER BY installed_rank;
+```
+
+Continue on the intended local instance on port 3307 with successful migrations. If V2 is already installed, go straight to [the V2 upgrade](#upgrade-a-v2-installation). If V3 and its grants are present, [verify the setup](#verify-the-setup).
 
 ### Upgrade a V1 installation
 
-Stop Spring Boot and leave MySQL running. In the local administrator session, verify the database with `SELECT VERSION(), @@port;` and check that V1 succeeded on port 3307. Use the existing accounts. Before starting the updated backend, allow Flyway to create the two additional tables.
+If only V1 is installed, first add the V2 migration grants below. Then complete the V2 upgrade before starting the server.
 
 ```sql
 GRANT CREATE, REFERENCES ON skillbridge.target_jobs TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE ON skillbridge.job_skills TO 'skillbridge_migrator'@'127.0.0.1';
 ```
 
-[Start the server](#start-the-server). Wait for Flyway to apply V2 successfully. In the same administrator session, check the history and grant table access to the application.
+### Upgrade a V2 installation
+
+The planning tables reference the existing profile, goal and confirmed job. The previous setup already grants references on profiles and jobs. Add the following permissions before starting the updated backend.
+
+```sql
+GRANT REFERENCES ON skillbridge.study_goals TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE, REFERENCES ON skillbridge.study_plans TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.plan_tasks TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.plan_gaps TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.exercise_completions TO 'skillbridge_migrator'@'127.0.0.1';
+```
+
+[Start the server](#start-the-server) to run Flyway. Confirm the V3 row has `success = 1` before granting application access. If Flyway reports an error, stop and inspect the history before retrying.
 
 ```sql
 SELECT version, script, success FROM skillbridge.flyway_schema_history ORDER BY installed_rank;
+```
+
+If upgrading from V1, also run these two grants after migration.
+
+```sql
 GRANT SELECT, INSERT, UPDATE ON skillbridge.target_jobs TO 'skillbridge_app'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE ON skillbridge.job_skills TO 'skillbridge_app'@'127.0.0.1';
 ```
 
-[Verify the setup](#verify-the-setup). Keep V1, the existing accounts and their other grants intact. The upgrade needs no schema-wide grants.
+For both upgrade paths, grant the application access to the four new tables. The application can read and insert completion records. Only current tasks and gaps need deletion during replanning.
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON skillbridge.study_plans TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.plan_tasks TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON skillbridge.plan_gaps TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON skillbridge.exercise_completions TO 'skillbridge_app'@'127.0.0.1';
+```
+
+Restart Spring Boot and [verify the setup](#verify-the-setup). Keep the original migrations and data. No schema-wide grants are needed for this upgrade.
 
 ### One-time setup for an empty local instance
 
@@ -642,9 +696,13 @@ GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, INDEX ON skillbridge.flyway_schema
 GRANT CREATE, REFERENCES ON skillbridge.accounts TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE, REFERENCES ON skillbridge.profiles TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE ON skillbridge.profile_skills TO 'skillbridge_migrator'@'127.0.0.1';
-GRANT CREATE ON skillbridge.study_goals TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE, REFERENCES ON skillbridge.study_goals TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE, REFERENCES ON skillbridge.target_jobs TO 'skillbridge_migrator'@'127.0.0.1';
 GRANT CREATE ON skillbridge.job_skills TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE, REFERENCES ON skillbridge.study_plans TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.plan_tasks TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.plan_gaps TO 'skillbridge_migrator'@'127.0.0.1';
+GRANT CREATE ON skillbridge.exercise_completions TO 'skillbridge_migrator'@'127.0.0.1';
 ```
 
 MySQL [requires CREATE for grants on future tables](https://dev.mysql.com/doc/refman/8.4/en/grant.html). For the first start only, allow the application account to select the empty development database. This temporary read grant also covers Flyway history once it exists. Keep this instance empty until you [replace the temporary grant](#finish-the-first-start).
@@ -673,7 +731,7 @@ In a Bash or Zsh terminal at the repository root, run this block. Both password 
 )
 ```
 
-Look for the active `dev` profile, a Flyway message for version 2 and Tomcat on port 8080. If you just created the accounts, stop the application with **Ctrl+C** and complete the next section. On later starts, go straight to [verification](#verify-the-setup).
+Look for the active `dev` profile, a Flyway message for version 3 and Tomcat on port 8080. If you just created the accounts, stop the application with **Ctrl+C** and complete the next section. On later starts, go straight to [verification](#verify-the-setup).
 
 ### Finish the first start
 
@@ -686,11 +744,15 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.profile_skills TO 'skillbrid
 GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.study_goals TO 'skillbridge_app'@'127.0.0.1';
 GRANT SELECT, INSERT, UPDATE ON skillbridge.target_jobs TO 'skillbridge_app'@'127.0.0.1';
 GRANT SELECT, INSERT, DELETE ON skillbridge.job_skills TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE ON skillbridge.study_plans TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, UPDATE, DELETE ON skillbridge.plan_tasks TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT, DELETE ON skillbridge.plan_gaps TO 'skillbridge_app'@'127.0.0.1';
+GRANT SELECT, INSERT ON skillbridge.exercise_completions TO 'skillbridge_app'@'127.0.0.1';
 REVOKE SELECT ON skillbridge.* FROM 'skillbridge_app'@'127.0.0.1';
 SHOW GRANTS FOR 'skillbridge_app'@'127.0.0.1';
 ```
 
-Check that the six table grants remain and there is no grant on `skillbridge.*` or `flyway_schema_history` for the application account. [Restart the server](#start-the-server). Flyway should validate V1 and V2 and report the schema is up to date.
+Check that the ten table grants remain and there is no grant on `skillbridge.*` or `flyway_schema_history` for the application account. [Restart the server](#start-the-server). Flyway should validate V1 through V3 and report the schema is up to date.
 
 ### Verify the setup
 
@@ -699,13 +761,13 @@ In a second terminal, run `curl -i http://127.0.0.1:8080/api/health`. HTTP 200 a
 ```sql
 SELECT version, script, installed_by, success
 FROM skillbridge.flyway_schema_history
-WHERE version IN ('1', '2') ORDER BY installed_rank;
+WHERE version IN ('1', '2', '3') ORDER BY installed_rank;
 ```
 
-Expect successful rows for `V1__create_student_tables.sql` and `V2__create_confirmed_jobs.sql`. A fresh session as `skillbridge_app` should see only the six student tables with `SHOW TABLES FROM skillbridge;`. An attempt to read Flyway history as that user should fail with error 1142.
+Expect successful rows for `V1__create_student_tables.sql`, `V2__create_confirmed_jobs.sql` and `V3__create_study_plans.sql`. A fresh session as `skillbridge_app` should see only the ten application tables with `SHOW TABLES FROM skillbridge;`. An attempt to read Flyway history as that user should fail with error 1142.
 
 ## Schema changes
 
-[Flyway V1](../backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates `accounts`, `profiles`, `profile_skills` and `study_goals`. [Flyway V2](../backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds `target_jobs` and `job_skills`. The [database design](SkillBridge-AI-Database-Design.md) also describes planned tables. Use the migration files as the source of truth for the running schema.
+[Flyway V1](../backend/src/main/resources/db/migration/V1__create_student_tables.sql) creates `accounts`, `profiles`, `profile_skills` and `study_goals`. [Flyway V2](../backend/src/main/resources/db/migration/V2__create_confirmed_jobs.sql) adds `target_jobs` and `job_skills`. [Flyway V3](../backend/src/main/resources/db/migration/V3__create_study_plans.sql) adds `study_plans`, `plan_tasks`, `plan_gaps` and `exercise_completions`. See the [database design](SkillBridge-AI-Database-Design.md) for the relationships. Use the migration files as the source of truth for the running schema.
 
 [Spring Boot](https://docs.spring.io/spring-boot/how-to/data-initialization.html) runs Flyway with its own credentials in development. The [shared settings](../backend/src/main/resources/application.properties) require the database to exist before startup and disable Flyway's clean command. Hibernate uses `ddl-auto=validate` for mapped entities. Add future changes in a new versioned migration, review the grants it needs and run the full suite. Leave applied migrations unchanged.

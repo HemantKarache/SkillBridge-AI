@@ -58,10 +58,13 @@ final class StudyPlanScheduler {
 
 	/** A missed day, time change or deferral retains the previous plan's tasks, reasons and unsupported gaps. */
 	StudySchedule reschedule(StudySchedule previous, Set<String> deferred) {
-		if (!previous.catalogueRevision().equals(catalogue.revision())) {
+		return reschedule(previous.catalogueRevision(), previous.selection(), deferred);
+	}
+
+	StudySchedule reschedule(String revision, Selection old, Set<String> deferred) {
+		if (!revision.equals(catalogue.revision())) {
 			throw new IllegalArgumentException("Use the previous plan's catalogue revision");
 		}
-		var old = previous.selection();
 		var updated = new ArrayList<Task>();
 		for (Task task : old.tasks()) {
 			boolean done = completedKeys.contains(task.exercise().key());
