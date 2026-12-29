@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 337 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 360 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -80,6 +80,7 @@ Expect 337 tests in a full `clean verify` run, with zero failures, errors or ski
 | [StudyGoalControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/StudyGoalControllerTest.java) | 11 | Check sign-in, CSRF, request shape, ownership, response fields and HTTP status. |
 | [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 11 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback, competing saves and the preview requirement. |
 | [StudyPlanPersistenceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanPersistenceTest.java) | 21 | Reload plans, preserve credit, check ownership and constraints, roll back a failed approval and test competing writes. |
+| [StudyPlanApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyPlanApiTest.java) | 23 | Exercise the four HTTP routes with real sessions, CSRF, approval conflicts, deferred work, missed days and completion retries. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -155,6 +156,10 @@ The [security configuration](../backend/src/main/java/io/github/hemantkarache/sk
 | `PUT /api/me/job` | Confirm the posting and classified skills with a CSRF header and the latest job revision. |
 | `GET /api/me/skill-gap` | [Compare confirmed requirements](#skill-gap-api) with the signed-in student's saved skills. |
 | `POST /api/me/job/suggestions` | Require sign-in and a CSRF header to [find skills in a posting](#job-skill-suggestions). |
+| `GET /api/me/plan` | Read the signed-in student's [approved plan](#study-plan-api) without moving tasks. |
+| `POST /api/me/plan/preview` | Preview a new schedule or revise pending work. |
+| `PUT /api/me/plan` | Approve a preview from this session. |
+| `PUT /api/me/plan/tasks/{taskId}/completion` | Record one completion or return the original receipt. |
 
 The API has no login page, HTTP Basic prompt or generated development user. Unlisted GET requests return HTTP 404. Spring Security can reject a state-changing request with HTTP 403 before it checks the route.
 
@@ -569,7 +574,7 @@ Keep published releases immutable. When changing an estimate, title, prerequisit
 
 ## Study plan scheduling
 
-The [scheduler](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanScheduler.java) calculates an immutable [schedule](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudySchedule.java) in memory. It has no HTTP endpoint or database writes. The Study plan screen still shows the example.
+The [scheduler](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanScheduler.java) calculates an immutable [schedule](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudySchedule.java) in memory. The [study plan API](#study-plan-api) calls it for previews and approvals. The Study plan screen still shows the example.
 
 From `backend/`, run the scheduling, goal and catalogue tests with Java 21. The six classes run without Docker.
 
@@ -602,7 +607,7 @@ For the [five reference exercises](#exercise-catalogue), day 1 contains A and B,
 
 ## Saved study plans
 
-[StudyPlanService](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanService.java) runs inside the backend. There are no plan routes yet. The sample Study plan page makes no writes. Running the migration creates empty tables and leaves existing student records in place.
+[StudyPlanService](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanService.java) handles [plan requests](#study-plan-api) in a transaction. The sample Study plan page makes no writes. Running the migration creates empty tables and leaves existing student records in place.
 
 1. Read a saved plan without rescheduling it, even after its deadline. Each task uses the release recorded at approval. Check `needsReview` to see if the skill set, goal, job or catalogue has changed.
 2. Preview against one consistent snapshot. Supply a proposed goal or reuse the saved goal, and supply the full set of deferrals. A student needs a goal and a confirmed job with at least one required skill. Closing the preview writes nothing.
@@ -617,6 +622,68 @@ Run this from `backend/` with [Docker available](#run-the-tests). These 33 cases
 
 ```sh
 ./mvnw -ntp '-Dtest=DatabaseIntegrationTest,StudyPlanPersistenceTest,StudyGoalApiTest' test
+```
+
+## Study plan API
+
+[Sign in](#student-sessions) and keep the session cookie. For every POST and PUT, send JSON with `Content-Type: application/json` and the current `X-CSRF-TOKEN` header. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanController.java) takes the owner from the session and rejects query strings. Plan responses use `Cache-Control: no-store`. These routes use the existing V3 tables. The React Study plan page still shows a sample.
+
+### Preview, approve and complete
+
+1. Read `GET /api/me/plan`. Before first approval the response is HTTP 200 with `{"plan":null}`. To generate a plan, first save a [goal](#study-goal-api) and [confirm a posting](#confirmed-job-api) with at least one required skill.
+2. Send `POST /api/me/plan/preview` with `{}` for the saved goal and no deferrals. To propose different settings, copy the complete current goal from `GET /api/me/goal`, keep its `goalRev` and edit the desired fields. Use a deadline that has not passed. The optional `deferred` list replaces the whole selection, so include any previous deferrals you want to keep.
+3. Show the returned `plan`, `moves` and `deferred`. Each move gives an `exerciseKey` and its `from` and `to` dates. Cancelling discards the preview and leaves MySQL unchanged. Request another preview whenever the settings or deferrals change.
+4. On confirmation, send `PUT /api/me/plan` with just `{"previewId":"<ID from the chosen preview>"}`. Expect HTTP 201 on first approval and 200 on replacement. Both return the same `{"plan": …}` shape as GET. If the response is lost, read the saved plan before trying again.
+5. For task `http-rest`, send `PUT /api/me/plan/tasks/http-rest/completion` with `{}`. Use the actual `taskId` from the approved plan. HTTP 200 returns `taskId`, `completedAt` in UTC and `minutesUsed`. A retry returns the original receipt. Fetch the current plan again to refresh progress.
+
+For example, this preview keeps the exercise `react-retry` aside. Replace the sample date, revision and task ID with values applicable to the signed-in student.
+
+```json
+{
+  "goal": {
+    "targetRole": "Java Developer",
+    "deadline": "2027-06-30",
+    "dailyMinutes": 180,
+    "timeZone": "Asia/Kolkata",
+    "goalRev": 1
+  },
+  "deferred": ["react-retry"]
+}
+```
+
+### Read the result
+
+| Field on `plan` | Meaning |
+| --- | --- |
+| `goal`, `today`, `minutesUsedToday` | Study settings, the local date and all time credited today, including work from previous plans. |
+| `days` | Today first while the goal is active, then dates with pending tasks. Each day gives `date`, `availableMinutes`, `scheduledMinutes` and ordered `tasks`. |
+| `missed` | Pending exercises with their original `scheduledOn` dates. On opening a plan with missed work, request a preview and offer approval. GET preserves every original date. |
+| `unscheduled` | Each held task, its [reason](#calculate-a-preview) and any outstanding `blockedBy` keys. |
+| `completed`, `progress` | Current completed tasks and their original receipts. Progress includes `completedCount`, `totalCount` and rounded `percent`. Deferred tasks count towards the total. Zero tasks gives a null percentage. |
+| `gapsWithoutExercises` | Unsupported requirements kept separate from exercise counts. An empty list with zero tasks means there is no required work to schedule. |
+| `planRev`, `progressRev`, `sources`, `approvedAt` | Approval and completion revisions, skill, goal, job and catalogue revisions, and approval time. Previews use the input revisions and a null approval time. |
+| `reviewReasons` | A saved plan may report `SKILLS_CHANGED`, `JOB_CHANGED`, `GOAL_CHANGED`, `CATALOGUE_CHANGED`, `MISSED_TASKS`, `DEADLINE_PASSED`, `OVER_BUDGET` or `PREREQUISITE_COMPLETED`. Renew an expired deadline in the next proposal. |
+
+Every task includes its stable `taskId`, `skill`, `title`, `minutes`, `whySelected`, `completionCheck` and `prerequisites`. The [five-exercise example](#reproduce-a-missed-day) is covered by the HTTP tests. Recording two completions changes progress to 40% and leaves skill coverage alone.
+
+### Errors and recovery
+
+The [session](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/PlanPreviews.java) holds the validated inputs of the eight most recent successful previews. This lets two tabs compare proposals independently. Approval looks up those inputs and recalculates with the account locked. A changed revision or new local calendar day invalidates the proposal. A replacement login or expired session requires a fresh preview.
+
+| HTTP | Code | Action |
+| --- | --- | --- |
+| 400 | `INVALID_REQUEST`, `INVALID_REVISION` | Check JSON fields and types. Use whole, nonnegative revision numbers. |
+| 400 | `INVALID_GOAL` | Correct the fields named in `fields` and request a preview. |
+| 400 | `INVALID_DEFERRAL` | Send an array of distinct pending task IDs from the current selection. |
+| 401, 403 | `AUTHENTICATION_REQUIRED`, `INVALID_CSRF_TOKEN` | Restore the session or fetch a fresh CSRF token. |
+| 404 | `TASK_NOT_FOUND`, `ACCOUNT_NOT_FOUND` | Reload the student's plan or check the signed-in account. |
+| 409 | `GOAL_REQUIRED`, `JOB_REVIEW_REQUIRED` | Save the missing goal or confirm at least one required job skill. |
+| 409 | `PLAN_CONFLICT` | Reload current data and review a fresh preview. An unknown, expired or displaced preview ID also returns this code. |
+
+From `backend/` with [Docker available](#run-the-tests), run the 55 focused tests against disposable MySQL databases.
+
+```sh
+./mvnw -ntp '-Dtest=StudyPlanApiTest,StudyPlanPersistenceTest,StudyGoalApiTest' test
 ```
 
 ## Run the development API

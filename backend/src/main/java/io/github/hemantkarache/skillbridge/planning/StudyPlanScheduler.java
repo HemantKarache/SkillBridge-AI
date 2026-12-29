@@ -2,6 +2,8 @@ package io.github.hemantkarache.skillbridge.planning;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -43,10 +45,14 @@ final class StudyPlanScheduler {
 		var completions = Map.copyOf(history);
 		completedKeys = completions.keySet();
 
+		minutesUsedToday = minutesUsedOn(window.today(), window.zone(), completions);
+	}
+
+	static long minutesUsedOn(LocalDate date, ZoneId zone, Map<String, Completion> history) {
 		// Consecutive local midnights can be 23 or 25 hours apart. Use the estimate saved at completion.
-		Instant start = window.today().atStartOfDay(window.zone()).toInstant();
-		Instant end = window.today().plusDays(1).atStartOfDay(window.zone()).toInstant();
-		minutesUsedToday = completions.values().stream()
+		Instant start = date.atStartOfDay(zone).toInstant();
+		Instant end = date.plusDays(1).atStartOfDay(zone).toInstant();
+		return history.values().stream()
 				.filter(item -> !item.completedAt().isBefore(start) && item.completedAt().isBefore(end))
 				.mapToLong(Completion::minutesUsed).sum();
 	}
@@ -76,6 +82,12 @@ final class StudyPlanScheduler {
 		return schedule(new Selection(old.needsJobReview(), updated, old.gapsWithoutExercises()), deferred);
 	}
 
+	static final class InvalidDeferral extends IllegalArgumentException {
+		InvalidDeferral() {
+			super("Only pending exercises in this plan can be deferred");
+		}
+	}
+
 	private StudySchedule schedule(Selection selection, Set<String> deferred) {
 		var pending = new HashMap<String, Task>();
 		for (Task task : selection.tasks()) {
@@ -84,7 +96,7 @@ final class StudyPlanScheduler {
 			}
 		}
 		if (!pending.keySet().containsAll(deferred)) {
-			throw new IllegalArgumentException("Only pending exercises in this plan can be deferred");
+			throw new InvalidDeferral();
 		}
 
 		var satisfied = new HashSet<>(completedKeys);

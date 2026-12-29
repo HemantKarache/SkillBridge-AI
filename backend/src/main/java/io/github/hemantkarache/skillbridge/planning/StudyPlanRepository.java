@@ -96,7 +96,7 @@ class StudyPlanRepository {
 				SELECT label_at_approval FROM plan_gaps WHERE student_id = ? ORDER BY skill_key
 				""", String.class, studentId);
 		return Optional.of(new SavedStudyPlan(header.revision(), header.progress(), header.sources(),
-				header.approvedAt(), entries, gaps, !current.equals(header.sources())));
+				header.approvedAt(), entries, gaps, current, history));
 	}
 
 	void replace(long studentId, long previousRev, Sources sources, Instant approvedAt, StudySchedule schedule) {
