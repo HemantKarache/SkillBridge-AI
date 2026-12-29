@@ -39,7 +39,8 @@ class StudyPlanService {
 		}
 	}
 
-	record Preview(Approval approval, StudySchedule schedule, List<StudySchedule.Move> moves) {
+	record Preview(Approval approval, StudySchedule schedule, List<StudySchedule.Move> moves,
+			Map<String, Completion> history) {
 		@Override
 		public String toString() {
 			return "Preview[redacted]";
@@ -65,6 +66,22 @@ class StudyPlanService {
 		return plans.find(studentId, plans.sources(studentId), plans.history(studentId));
 	}
 
+	// Read the goal in the same transaction as its slots, even when the deadline has passed.
+	Optional<StudyPlanView> current(long studentId) {
+		return read(studentId).map(saved -> view(studentId, saved, now()));
+	}
+
+	@Transactional
+	StudyPlanView approveAndRead(long studentId, Approval request) {
+		var saved = approve(studentId, request);
+		return view(studentId, saved, saved.approvedAt());
+	}
+
+	private StudyPlanView view(long studentId, SavedStudyPlan saved, Instant at) {
+		var goal = goals.findById(studentId).orElseThrow(() -> new StudyPlanException(GOAL_REQUIRED));
+		return StudyPlanView.saved(saved, goal, at);
+	}
+
 	/** Null proposal reuses the saved goal. Deferrals are the entire desired set. */
 	Preview preview(long studentId, StudyGoalUpdate proposal, Set<String> deferred) {
 		return calculate(studentId, proposal, deferred, null, now());
@@ -83,7 +100,7 @@ class StudyPlanService {
 		goals.flush();
 		Sources updated = plans.sources(studentId);
 		plans.replace(studentId, request.planRev(), updated, now, schedule);
-		return plans.find(studentId, updated, plans.history(studentId)).orElseThrow();
+		return plans.find(studentId, updated, fresh.history()).orElseThrow();
 	}
 
 	private Preview calculate(long studentId, StudyGoalUpdate proposal, Set<String> deferred,
@@ -128,10 +145,13 @@ class StudyPlanService {
 			}
 		}
 
-		var approval = new Approval(studentId, current, planRev, progressRev, schedule.window().today(),
-				proposal, deferred);
+		// Retain only the validated, bounded settings shown to the student.
+		var window = schedule.window();
+		var settings = new StudyGoalUpdate(window.targetRole(), window.deadline(), window.dailyMinutes(),
+				window.zone().getId(), current.goalRev());
+		var approval = new Approval(studentId, current, planRev, progressRev, window.today(), settings, deferred);
 		var moves = schedule.movesFrom(saved.map(SavedStudyPlan::dates).orElse(Map.of()));
-		return new Preview(approval, schedule, moves);
+		return new Preview(approval, schedule, moves, history);
 	}
 
 	@Transactional

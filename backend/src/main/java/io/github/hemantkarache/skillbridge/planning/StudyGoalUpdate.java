@@ -13,7 +13,7 @@ public record StudyGoalUpdate(String targetRole, LocalDate deadline, int dailyMi
 
 	private static final Set<String> FIELDS = Set.of("targetRole", "deadline", "dailyMinutes", "timeZone", "goalRev");
 
-	public static StudyGoalUpdate from(Map<String, Object> fields) {
+	public static StudyGoalUpdate from(Map<?, ?> fields) {
 		if (fields == null || !FIELDS.equals(fields.keySet())) {
 			throw new StudyGoalException(INVALID_REQUEST);
 		}

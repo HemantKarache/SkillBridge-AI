@@ -8,11 +8,16 @@ import java.util.stream.Collectors;
 
 import io.github.hemantkarache.skillbridge.planning.ExerciseSelector.Selection;
 import io.github.hemantkarache.skillbridge.planning.ExerciseSelector.Task;
+import io.github.hemantkarache.skillbridge.planning.StudyPlanScheduler.Completion;
 import io.github.hemantkarache.skillbridge.planning.StudySchedule.HoldReason;
 
 /** The last approval, including past dates. Reading it must never run the scheduler. */
 record SavedStudyPlan(long planRev, long progressRev, Sources sources, Instant approvedAt,
-		List<Entry> entries, List<String> gaps, boolean needsReview) {
+		List<Entry> entries, List<String> gaps, Sources current, Map<String, Completion> history) {
+
+	boolean needsReview() {
+		return !current.equals(sources);
+	}
 
 	record Sources(long skillRev, long goalRev, long jobRev, String catalogueRev) {
 		boolean sameExercises(Sources other) {
@@ -31,6 +36,7 @@ record SavedStudyPlan(long planRev, long progressRev, Sources sources, Instant a
 	SavedStudyPlan {
 		entries = List.copyOf(entries);
 		gaps = List.copyOf(gaps);
+		history = Map.copyOf(history);
 	}
 
 	Selection selection() {
