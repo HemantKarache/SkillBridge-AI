@@ -24,7 +24,7 @@ function restored(previous, studentId) {
     return { phase: 'active', studentId, notice };
   }
   if (previous.studentId) return { phase: 'guest', notice: 'expired' };
-  if (previous.uncertain === 'sign-out') return { phase: 'guest', notice: 'signedOut' };
+  if (previous.uncertain === 'sign-out' || previous.phase === 'signedOut') return { phase: 'signedOut' };
   return { phase: 'guest', notice: previous.notice };
 }
 
@@ -78,6 +78,11 @@ export default function useSession(api, enabled) {
   useEffect(() => {
     const moved = previousPath.current !== pathname;
     previousPath.current = pathname;
+    // Consume the redirect once. Leaving /login must still allow guest access.
+    if (state.phase === 'signedOut' && pathname === '/login') {
+      setState((current) => current.phase === 'signedOut' ? { phase: 'guest', notice: 'signedOut' } : current);
+      return;
+    }
     if (!enabled || !moved) return;
     if (state.phase === 'active') void check();
     if (state.phase === 'guest') {
@@ -110,7 +115,7 @@ export default function useSession(api, enabled) {
         setState({ phase: 'active', studentId });
       } else {
         await api.signOut();
-        setState({ phase: 'guest', notice: 'signedOut' });
+        setState({ phase: 'signedOut' });
       }
       return;
     } catch (error) {

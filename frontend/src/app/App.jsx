@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Route, Routes, useLocation, useMatch } from 'react-router';
+import { Navigate, Route, Routes, useLocation, useMatch } from 'react-router';
 import ApiCheck from '../api/ApiCheck.jsx';
 import { createApiClient } from '../api/client.js';
 import Register from '../features/account/Register.jsx';
@@ -41,11 +41,14 @@ function RouteEffects({ phase, studentId }) {
 export default function App() {
   const [api] = useState(createApiClient);
   const diagnostic = useMatch('/dev/api');
+  const { pathname } = useLocation();
   const session = useSession(api, !diagnostic);
   return (
     <>
       <RouteEffects phase={session.phase} studentId={session.studentId} />
-      <Screens key={session.studentId ?? 'guest'} session={session} api={api} />
+      {session.phase === 'signedOut' && pathname !== '/login'
+        ? <Navigate to="/login" replace />
+        : <Screens key={session.studentId ?? 'guest'} session={session} api={api} />}
     </>
   );
 }

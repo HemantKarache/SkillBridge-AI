@@ -20,9 +20,6 @@ export function SessionNotice({ session }) {
       </Alert>
     );
   }
-  if (session.notice === 'signedOut') {
-    return <Alert className="mb-5 text-sm font-bold">You’re signed out.</Alert>;
-  }
   if (session.notice === 'changed') {
     return <Alert className="mb-5 text-sm">This browser switched to another session. Local drafts were reset.</Alert>;
   }

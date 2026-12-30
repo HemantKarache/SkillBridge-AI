@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App.jsx';
 import { emptyOverview } from './overviewExample.js';
@@ -115,7 +115,42 @@ test('submits by keyboard, preserves password spaces and uses the refreshed toke
   await user.click(exit);
   expect(await screen.findByText('You’re signed out.')).toBeInTheDocument();
   expect(logout.mock.calls[0][0].headers['X-CSRF-TOKEN']).toBe('token-2');
-  expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toHaveFocus();
+  const fresh = await form();
+  expect(fresh.email).toHaveValue('');
+  expect(fresh.password).toHaveValue('');
+  expect(fresh.password).toHaveAttribute('type', 'password');
+});
+
+test('sign-out replaces the last workspace entry and Back opens a guest page', async () => {
+  read.mockImplementation(() => active());
+  const user = userEvent.setup();
+  const router = createMemoryRouter([{ path: '*', element: <App /> }], {
+    initialEntries: ['/gaps/sample', '/profile#study-goal'],
+  });
+  render(<RouterProvider router={router} />);
+  await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+  await screen.findByText('You’re signed out.');
+  expect(router.state.location.pathname).toBe('/login');
+  expect(router.state.location.hash).toBe('');
+  await act(async () => { await router.navigate(-1); });
+  expect(router.state.location.pathname).toBe('/gaps/sample');
+  expect(await screen.findByText('Guest preview')).toBeInTheDocument();
+  expect(screen.queryByText('You’re signed out.')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
+});
+
+test('leaving the sign-out screen clears the notice and keeps guest navigation available', async () => {
+  read.mockImplementation(() => active());
+  const user = open('/plan/sample');
+  await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+  await screen.findByText('You’re signed out.');
+  await user.click(screen.getByRole('link', { name: 'Explore as a guest' }));
+  expect(await screen.findByText('Guest preview')).toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: 'Sign in' }));
+  await form();
+  expect(screen.queryByText('You’re signed out.')).not.toBeInTheDocument();
+  expect(logout).toHaveBeenCalledTimes(1);
 });
 
 test.each(['/login', '/register'])('restores a session before opening %s and redirects to Overview', async (path) => {
@@ -233,7 +268,11 @@ test('clears a guest draft on login and a student draft on logout', async () => 
   enter();
   await user.click(button('Sign out'));
   await screen.findByText('You’re signed out.');
+  expect(screen.queryByLabelText(/Target role/)).not.toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: 'Explore as a guest' }));
+  await user.click(await screen.findByRole('link', { name: /My profile/ }));
   expect(await screen.findByLabelText(/Target role/)).toHaveValue('');
+  expect(screen.queryByLabelText('Skill name')).not.toBeInTheDocument();
 });
 
 test('checks identity on signed-in navigation and drops the old draft on account change', async () => {
@@ -267,7 +306,8 @@ test('an old session read cannot undo logout and two clicks only send one DELETE
   pending.resolve(new Response(null, { status: 204 }));
   await screen.findByText('You’re signed out.');
   await act(async () => late.resolve(active()));
-  expect(screen.getByText('Guest preview')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Sign out' })).not.toBeInTheDocument();
 });
 
 test.each([true, false])('reconciles a failed logout when signed in is %s without repeating DELETE', async (stillActive) => {
@@ -280,5 +320,6 @@ test.each([true, false])('reconciles a failed logout when signed in is %s withou
   if (!stillActive) read.mockImplementation(guest);
   await user.click(button('Check session'));
   expect(await screen.findByText(stillActive ? 'Signed in' : 'You’re signed out.')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: stillActive ? 'Overview' : 'Sign in' })).toBeInTheDocument();
   expect(logout).toHaveBeenCalledTimes(1);
 });

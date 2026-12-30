@@ -51,12 +51,12 @@ Use a local test account. The [session API](../docs/SkillBridge-AI-Backend-Setup
 1. Open [Sign in](http://127.0.0.1:5173/login). For an existing account, try a wrong password once. The form gives the same error for a wrong password and an unknown email. Correct the password and press Enter. Spaces and case matter.
 2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. New accounts see setup links. Returning students see saved information. Signing in clears the guest draft.
 3. Open **My profile** and reload. The page stays open and the session is restored. While signed in, opening `/login` or `/register` returns you to Overview.
-4. Choose **Sign out**. Look for **You’re signed out.** and the **Sign in** link. Reload or go Back and confirm that you remain a guest.
+4. Choose **Sign out**. The browser replaces the current page with `/login`. Check for **You’re signed out.** and the sign-in form. Choose **Explore as a guest** to open the sample workspace. Going back or reloading must keep you signed out.
 5. To check expiry, sign in again and open the workspace in another tab in the same browser. Sign out there. Return to the first tab and look for **Your session ended**. Choose **Sign in again** to return to the form.
 
 [useSession](src/features/account/useSession.js) reads `GET /api/session` on startup, on return to the tab and on signed-in navigation. The development diagnostic page stays manual. No background timer keeps an idle session alive. Spring Boot expires sessions after 30 idle minutes or a server restart. A check that returns `AUTHENTICATION_REQUIRED` switches the workspace to guest mode. Replacing the student, ending the session or losing verification of a signed-in session clears local drafts.
 
-A connection failure cannot tell us whether a sign-in or sign-out took effect. **Check session** reads the current state without repeating a write. If **Sign out** is still visible after checking, choose it to finish signing out. The app keeps the returned student ID in memory and leaves the session cookie to the browser. It does not put passwords, IDs or tokens in browser storage or URLs.
+A connection failure cannot tell us whether a sign-in or sign-out took effect. **Check session** reads the current state without repeating a write. If the check confirms sign-out, the sign-in form opens. If **Sign out** is still visible, choose it to finish signing out. The app keeps the returned student ID in memory and leaves the session cookie to the browser. It does not put passwords, IDs or tokens in browser storage or URLs.
 
 ## Edit a student profile
 
@@ -149,7 +149,7 @@ Sign in and open **Overview** (**Home** on a phone). With a new account, follow 
 2. Check the deadline, daily minutes and time zone. Today comes from the saved plan response. With both exercises completed today, a 180-minute budget leaves 60 minutes. The next date is the next day with scheduled work, which can be several days away.
 3. Open a scheduled exercise to see its completion check and any prerequisites. Use **Mark complete** only after doing the work. The page reloads the saved plan, including the updated time and progress. This action does not edit your profile.
 4. Save React as a skill on the test profile, then return home. Coverage should now be 1 of 2 (50%). The existing schedule keeps its progress. Choose **Review schedule** to go to the plan before approving changes.
-5. Choose **View sample overview** and **Back to my overview**. Check that the sample and saved results stay separate. Sign out to return to the guest workspace.
+5. Choose **View sample overview** and **Back to my overview**. Check that the sample and saved results stay separate. Sign out, then choose **Explore as a guest** to return to the guest workspace.
 
 Overview reads the plan and skill comparison independently. If no plan exists it also requests the saved goal. **Retry plan** and **Retry coverage** repeat only the affected reads. Opening Home never sends a plan preview, approval or completion request.
 
@@ -269,7 +269,7 @@ Run `npm test` from `frontend/` for the whole suite. For the guest weekly planne
 - [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
 - [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
 - [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
-- [Session tests](test/session.test.jsx) cover sign-in, restoring a session, sign-out, stale requests, account changes and recovery from lost responses.
+- [Session tests](test/session.test.jsx) cover sign-in, restoring a session, the sign-out redirect, Back and guest navigation, stale requests, account changes and recovery from lost responses.
 - [Registration form tests](test/Register.test.jsx) use the real client with mocked HTTP responses to check submission, focus, errors, recovery and navigation. [Input tests](test/registration.test.js) cover email and password boundaries.
 - [API client tests](test/apiClient.test.js) exercise request formats, session changes, cancellation and errors with mocked fetch responses.
 - [Connection page tests](test/ApiCheck.test.jsx) cover the guest preview, pending and failed checks, token privacy and retry.
