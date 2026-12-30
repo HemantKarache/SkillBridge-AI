@@ -1,6 +1,6 @@
 # SkillBridge AI frontend
 
-The React 19 app opens a sample student workspace. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile), [saved study goals](#save-a-study-goal), [job review and confirmation](#review-a-target-job), [personal skill gaps](#compare-your-skills) and [personal study plans](#use-your-study-plan) use both.
+The React 19 app opens [your overview](#check-your-overview) when signed in and a sample workspace for guests. Explore a three-day plan for a Java full-stack internship, then use **My profile** to try your own seven-day study budget. The guest preview runs locally without Spring Boot or MySQL. [Registration](#register-a-student), [sign-in](#sign-in-and-sign-out), [profile editing](#edit-a-student-profile), [saved study goals](#save-a-study-goal), [job review and confirmation](#review-a-target-job), [personal skill gaps](#compare-your-skills) and [personal study plans](#use-your-study-plan) use both.
 
 ## Run locally
 
@@ -49,7 +49,7 @@ After a rejected CSRF token, submitting again requests a new token. The form nev
 Use a local test account. The [session API](../docs/SkillBridge-AI-Backend-Setup.md#student-sessions) has no login rate limit yet. Keep this setup local.
 
 1. Open [Sign in](http://127.0.0.1:5173/login). For an existing account, try a wrong password once. The form gives the same error for a wrong password and an unknown email. Correct the password and press Enter. Spaces and case matter.
-2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. The overview shows a sample goal, exercises and skill coverage. Signing in clears the guest draft.
+2. Check that Overview opens. Look for **Signed in** and **Sign out** in the sidebar, or **Sign out** at the top on a narrow screen. New accounts see setup links. Returning students see saved information. Signing in clears the guest draft.
 3. Open **My profile** and reload. The page stays open and the session is restored. While signed in, opening `/login` or `/register` returns you to Overview.
 4. Choose **Sign out**. Look for **You’re signed out.** and the **Sign in** link. Reload or go Back and confirm that you remain a guest.
 5. To check expiry, sign in again and open the workspace in another tab in the same browser. Sign out there. Return to the first tab and look for **Your session ended**. Choose **Sign in again** to return to the form.
@@ -135,11 +135,23 @@ Start Spring Boot with [V3 and the application grants](../docs/SkillBridge-AI-Ba
 4. Defer **Review HTTP and REST**. The remaining exercises depend on it. Check the reasons they cannot fit, then choose **Include** to restore the prerequisite. Select **Confirm plan** and reload to check the saved dates.
 5. Open **Build a Spring Boot endpoint**. Follow its prerequisite link and read the completion check. Once you have done the work, choose **Mark complete**. Complete the endpoint next. The plan should show 2 of 5 complete (40%). These actions leave your profile skills unchanged.
 6. Choose **Adjust plan** and change the daily minutes. **Cancel** or Escape leaves the saved schedule unchanged. Repeat and choose **Confirm plan** to save the revised goal and dates. Check that both completed exercises still count.
-7. Choose **View sample plan** to explore the example separately and **View my study plan** to return. Overview still shows example data.
+7. Choose **View sample plan** to explore the example separately and **View my study plan** to return.
 
-When you return after missing a day and the deadline is still open, the app previews revised dates automatically. Review the moves and confirm to save them. With an expired deadline, use **Adjust plan** to select a new date. Deferred exercises stay in the progress total. Skills without exercises do not count towards that total.
+When you open **Study plan** after missing a day and the deadline is still open, the app previews revised dates automatically. Review the moves and confirm to save them. With an expired deadline, use **Adjust plan** to select a new date. Deferred exercises stay in the progress total. Skills without exercises do not count towards that total.
 
 If the plan changed elsewhere or the preview expired, check the latest schedule and open a fresh preview. If a save response is lost, the page requests the saved plan again. Check your plan and completion history before retrying.
+
+## Check your overview
+
+Sign in and open **Overview** (**Home** on a phone). With a new account, follow the links to save a goal, enter profile skills and confirm the job requirements. Opening Overview reads saved information. Drafts stay in their editors.
+
+1. After the [study plan walkthrough](#use-your-study-plan), keep the two completions and the empty profile. Check for 2 of 5 complete (40%) and 0 of 2 required skills (0%). GraphQL stays under **Independent practice**. The two percentages use different totals.
+2. Check the deadline, daily minutes and time zone. Today comes from the saved plan response. With both exercises completed today, a 180-minute budget leaves 60 minutes. The next date is the next day with scheduled work, which can be several days away.
+3. Open a scheduled exercise to see its completion check and any prerequisites. Use **Mark complete** only after doing the work. The page reloads the saved plan, including the updated time and progress. This action does not edit your profile.
+4. Save React as a skill on the test profile, then return home. Coverage should now be 1 of 2 (50%). The existing schedule keeps its progress. Choose **Review schedule** to go to the plan before approving changes.
+5. Choose **View sample overview** and **Back to my overview**. Check that the sample and saved results stay separate. Sign out to return to the guest workspace.
+
+Overview reads the plan and skill comparison independently. If no plan exists it also requests the saved goal. **Retry plan** and **Retry coverage** repeat only the affected reads. Opening Home never sends a plan preview, approval or completion request.
 
 ## How the client works
 
@@ -178,7 +190,8 @@ A write obtains the token if needed. You can also call `prepare()` explicitly. C
 
 | Address | Page | What to try |
 | --- | --- | --- |
-| `/` | Overview | Open an exercise and compare plan progress (2 of 5) with skill coverage (3 of 6). |
+| `/` | Overview | See today's exercises, recorded minutes, plan progress and skill coverage. Guests see the example. |
+| `/overview/sample` | Sample overview | Explore the example internship without loading personal scores. |
 | `/plan` | Study plan | Preview, approve or revise a personal schedule and record completed work. Guests see the example. |
 | `/plan/sample` | Sample study plan | Open any example exercise to see its completion check. |
 | `/gaps` | Skill gaps | Signed-in students see their own comparison. Guests see the example. |
@@ -250,6 +263,7 @@ In the reset action, `type` and `variant` are props. The text between the tags i
 
 Run `npm test` from `frontend/` for the whole suite. For the guest weekly planner, use `npm test -- test/StudyWeek.test.jsx`. For personal study plans, use `npm test -- --maxWorkers=1 test/PersonalPlan.test.jsx test/planClient.test.js`.
 
+- [Overview tests](test/Overview.test.jsx) cover setup, account changes, completions, time budgets, independent progress and coverage, missed work and recovery after failed reads.
 - [Study plan tests](test/PersonalPlan.test.jsx) cover previews, approval, deferral, missed dates, completion, session expiry, goal edits and conflicts. [Plan client tests](test/planClient.test.js) check payloads, session ownership and response validation.
 - [Skill comparison tests](test/SkillComparison.test.jsx) cover scoring displays, empty states, sample links, drafts, pending saves, retries, late responses and account changes.
 - [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
@@ -270,6 +284,7 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 
 - [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also sets the tab title and focuses the new page heading on navigation. The screens hold drafts for the current student.
 - [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
+- [PersonalOverview](src/features/overview/PersonalOverview.jsx) combines the approved plan with the saved skill comparison. [useComparison](src/features/comparison/useComparison.js) also loads the comparison for Skill gaps.
 - [PersonalPlan](src/features/plan/PersonalPlan.jsx) shows the approved schedule. [PlanReview](src/features/plan/PlanReview.jsx) keeps proposed edits separate. [usePlan](src/features/plan/usePlan.js) loads the latest saved plan after writes.
 - [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. For guests, **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
 - [JobDraft](src/features/jobs/JobDraft.jsx) sends the posting and highlights suggestions. [SkillReview](src/features/jobs/SkillReview.jsx) lets students correct, classify and copy the list. [JobConfirmation](src/features/jobs/JobConfirmation.jsx) and [useConfirmedJob](src/features/jobs/useConfirmedJob.js) manage saves and compare revisions.

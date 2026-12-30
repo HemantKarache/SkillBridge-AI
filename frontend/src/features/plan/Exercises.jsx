@@ -32,7 +32,7 @@ function heldReason({ reason, blockedBy }, tasks) {
   }
 }
 
-function ExerciseRow({ task, description, done, open, reason }) {
+export function ExerciseRow({ task, description, done, open, reason }) {
   const Icon = done ? CircleCheck : task.skill === 'React' ? CodeXml : Terminal;
   return (
     <li>

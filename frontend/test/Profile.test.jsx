@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App.jsx';
+import { emptyOverview } from './overviewExample.js';
 
 const empty = { education: null, skills: [], profileRev: 0, skillRev: 0 };
 const initial = { education: 'BE Computer Engineering', skills: ['Java', 'React.js'], profileRev: 7, skillRev: 3 };
@@ -22,11 +23,9 @@ beforeEach(() => {
   vi.stubGlobal('fetch', (url, options) => {
     if (url === '/api/session') return identity();
     if (url === '/api/csrf') return token();
-    if (url === '/api/me/goal' && options.method === 'GET') {
-      return Response.json({ targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 });
-    }
     if (url === '/api/me/profile' && options.method === 'GET') return load(options);
     if (url === '/api/me/profile' && options.method === 'PUT') return save(options);
+    if (options.method === 'GET') return emptyOverview(url);
     throw new Error('Unexpected request');
   });
 });

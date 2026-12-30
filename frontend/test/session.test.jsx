@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App.jsx';
+import { emptyOverview } from './overviewExample.js';
 
 const address = 'Student+One@Example.TEST';
 const secret = '  practice phrase 🌱  ';
@@ -26,12 +27,10 @@ beforeEach(() => {
   csrf = vi.fn(() => Response.json({ headerName: 'X-CSRF-TOKEN', token: 'token-' + csrf.mock.calls.length }));
   vi.stubGlobal('fetch', (url, options) => {
     if (url === '/api/csrf') return csrf();
-    if (url === '/api/me/goal' && options.method === 'GET') {
-      return Response.json({ targetRole: null, deadline: null, dailyMinutes: null, timeZone: null, goalRev: 0 });
-    }
     if (url === '/api/me/profile' && options.method === 'GET') {
       return Response.json({ education: null, skills: [], profileRev: 0, skillRev: 0 });
     }
+    if (url !== '/api/session' && options.method === 'GET') return emptyOverview(url);
     if (url !== '/api/session') throw new Error('Unexpected path');
     return { GET: read, POST: login, DELETE: logout }[options.method](options);
   });
@@ -256,7 +255,7 @@ test('an old session read cannot undo logout and two clicks only send one DELETE
   const pending = deferred();
   read.mockImplementationOnce(() => active()).mockReturnValueOnce(late.promise);
   logout.mockReturnValueOnce(pending.promise);
-  const user = open('/');
+  const user = open('/overview/sample');
   await screen.findByText('Signed in');
   fireEvent.focus(window);
   await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
