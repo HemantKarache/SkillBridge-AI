@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 360 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 364 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -50,7 +50,8 @@ Expect 360 tests in a full `clean verify` run, with zero failures, errors or ski
 | [AccountRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRepositoryTest.java) | 6 | Lookups by ID and email, missing accounts, email normalisation, existence checks across creation and deletion, and duplicate rejection. |
 | [PasswordConfigurationTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/PasswordConfigurationTest.java) | 3 | Check the Argon2id settings, column capacity, exact matching and independently salted encodings. |
 | [RegistrationRulesTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/RegistrationRulesTest.java) | 14 | Check email format and length, password boundaries, blank input and malformed Unicode. |
-| [StudentRegistrationServiceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudentRegistrationServiceTest.java) | 5 | Check committed rows, exact password matching, invalid input, duplicate protection, rollback and two competing requests. |
+| [DuplicateEmailLogFilterTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/DuplicateEmailLogFilterTest.java) | 4 | Check duplicate email warnings, attached SQL exceptions, unrelated diagnostics and logger scope. |
+| [StudentRegistrationServiceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudentRegistrationServiceTest.java) | 5 | Check committed rows, exact password matching, invalid input, duplicate protection, rollback, two competing requests and log privacy. |
 | [ApiSecurityTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/ApiSecurityTest.java) | 7 | Check anonymous token retrieval, missing and invalid headers, parameter rejection, route restrictions and JSON errors. |
 | [AccountControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/AccountControllerTest.java) | 11 | Check the JSON contract, errors, media types, input types, redaction and rejection of client-supplied IDs. |
 | [AccountRegistrationApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/AccountRegistrationApiTest.java) | 6 | Exercise the security filters, controller and service against MySQL. Check registration, password matching, duplicates, input validation and rejection of missing or cross-session tokens. |
@@ -125,16 +126,20 @@ From `backend/`, use the same JDK and Docker settings as the [full suite](#run-t
 
 Two requests can arrive together. MySQL enforces `uq_account_email` on the normalised email. The service translates MySQL error 1062 for that specific key into `DuplicateEmailException`. Other database errors propagate. A failed attempt leaves the original credentials and profile intact.
 
+[DuplicateEmailLogFilter](../backend/src/main/java/io/github/hemantkarache/skillbridge/identity/DuplicateEmailLogFilter.java) handles two messages from Hibernate’s `org.hibernate.orm.jdbc.error` logger that can contain the submitted email. It filters the MySQL duplicate detail for `uq_account_email` and the matching debug exception before Logback sends them to appenders. The separate error code 1062 and SQL state 23000 remain visible. Other constraints still report their errors.
+
+Use fictional addresses for testing. The filter covers the application’s Hibernate JDBC errors with the current driver. Database server logs, request bodies and SQL parameter tracing are outside its scope. Keep sensitive request and parameter logging disabled.
+
 ### Run the registration tests
 
-From `backend/`, the first command runs 17 password and validation tests without Docker. The second uses the [Docker setup](#run-the-tests) to run five MySQL tests.
+From `backend/`, the first command runs 21 password, validation and logging tests without Docker. The second uses the [Docker setup](#run-the-tests) to run five MySQL tests.
 
 ```sh
-./mvnw -ntp '-Dtest=PasswordConfigurationTest,RegistrationRulesTest' test
+./mvnw -ntp '-Dtest=PasswordConfigurationTest,RegistrationRulesTest,DuplicateEmailLogFilterTest' test
 ./mvnw -ntp -Dtest=StudentRegistrationServiceTest test
 ```
 
-The service tests inspect committed data in `skillbridge_test` outside a test transaction. One test deliberately violates `ck_profiles_revs` after observing the inserted account. It then checks that the account has disappeared. Another starts two requests for one email and checks that one account and one profile remain with the hash of the winning password. The tests clean up their own rows.
+The service tests inspect committed data in `skillbridge_test` outside a test transaction. One test deliberately violates `ck_profiles_revs` after observing the inserted account. It then checks that the account has disappeared. Another starts two requests for one email and checks that one account and one profile remain with the hash of the winning password. The sequential and concurrent duplicate tests check for the error code and SQL state and fail if the captured logs contain the test address, password or Argon2id hash. The tests clean up their own rows.
 
 ## Browser security
 
@@ -223,7 +228,7 @@ The client can choose a helpful message using the error code. For example, `{"co
 | 415 | Unsupported request format | Set `Content-Type` to `application/json`. |
 | 406 | Unsupported response format | Allow `application/json` in the `Accept` header. |
 
-**Local development only.** A different response for duplicates can reveal which email addresses have accounts. MySQL duplicate warnings can also include the email. Use fictional addresses locally. Before public deployment, review [OWASP guidance on registration responses](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses), address logging and abuse controls, and review the [remaining deployment requirements](SkillBridge-AI-System-Architecture.md#7-privacy-and-recovery).
+**Local development only.** A different response for duplicates can reveal which email addresses have accounts. See the [duplicate registration log checks](#duplicate-registration) and use fictional addresses locally. Before public deployment, review [OWASP guidance on registration responses](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#authentication-responses), address logging and abuse controls, and review the [remaining deployment requirements](SkillBridge-AI-System-Architecture.md#7-privacy-and-recovery).
 
 ### Run the API tests
 

@@ -38,7 +38,7 @@ The [registration form](src/features/account/Register.jsx) sends real requests. 
 2. Submit an empty form. Check that the first invalid field receives focus and that both fields show instructions. Correct the email and try a short password. Invalid submissions stay in the browser.
 3. Use an unused address such as `learner+demo1@example.test` and a password of 15–128 characters. Choose **Create account** once. The app obtains a CSRF token if needed and sends only the email and password in the JSON body of `POST /api/accounts`.
 4. Look for **Account created**. The service returns HTTP 201 with a student ID. The form disappears and focus moves to the confirmation. Choose **Sign in** to use the account. **Explore as a guest** opens the sample workspace. Registration does not sign you in or copy your guest draft to the new profile.
-5. Optionally, return to the form and try the same email with different capitalisation. The API returns HTTP 409. Check that the form highlights the email field. Use only test data because [duplicate warnings can include the address](../docs/SkillBridge-AI-Backend-Setup.md#handling-failures).
+5. Optionally, return to the form and try the same email with different capitalisation. The API returns HTTP 409. Check that the form highlights the email field. Use a fictional address. The [backend log checks](../docs/SkillBridge-AI-Backend-Setup.md#duplicate-registration) cover repeated and simultaneous registrations.
 
 The [input checks](src/features/account/registration.js) mirror the [server rules](../docs/SkillBridge-AI-Backend-Setup.md#student-registration). The email key is trimmed and lowercased. The password keeps its spaces and case. Each Unicode code point counts once. The server validates the submitted values again.
 
