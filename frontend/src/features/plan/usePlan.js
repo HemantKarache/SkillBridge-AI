@@ -9,6 +9,11 @@ function sessionLost(error, invalidate) {
 }
 
 function recovery(error, approving) {
+  if (error.code === 'CATALOGUE_UNAVAILABLE') {
+    return approving
+      ? 'The exercise catalogue is unavailable. Your changes weren’t saved. Open a new preview later.'
+      : 'The exercise catalogue is unavailable. Check your progress before trying again.';
+  }
   if (error.code === 'PLAN_CONFLICT' || error.code === 'TASK_NOT_FOUND') {
     return 'Your plan changed or the preview expired. Review the latest plan before trying again.';
   }
@@ -59,7 +64,9 @@ export default function usePlan({ api, session, goalEditor, waiting, saving, set
           } else if (plan?.missed.length && plan.today <= goal.deadline) setDialog({ review: true });
         }
       } catch (error) {
-        if (!signal.aborted && !sessionLost(error, invalidate)) setData({ failed: true });
+        if (!signal.aborted && !sessionLost(error, invalidate)) {
+          setData({ failed: true, catalogueUnavailable: error.code === 'CATALOGUE_UNAVAILABLE' });
+        }
       }
     }
     void load();

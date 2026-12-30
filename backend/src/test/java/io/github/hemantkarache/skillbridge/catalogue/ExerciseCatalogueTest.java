@@ -157,6 +157,26 @@ class ExerciseCatalogueTest {
 		assertEquals(chain, catalogue.dependencyOrder());
 	}
 
+	@Test
+	void aRejectedReleaseNeverReplacesAValidArchiveOrPoisonsLaterReads() {
+		var bad = new ExerciseRelease("invalid-2", () -> List.of(task("a", "b"), task("b", "a")));
+		assertEquals("invalid-2", bad.revision());
+		for (int i = 0; i < 2; i++) {
+			var failure = assertThrows(ExerciseRelease.Unavailable.class, bad::catalogue);
+			assertTrue(failure.getCause() instanceof ExerciseCatalogue.DependencyCycle);
+			assertEquals(List.of("Title", "Title"), failure.blockedExercises());
+			assertEquals("exercises-1", ExerciseReleases.forRevision("exercises-1").revision());
+		}
+	}
+
+	@Test
+	void missingPrerequisitesDoNotInventBlockedTitlesOrUseAnotherRelease() {
+		var bad = new ExerciseRelease("missing-parent", () -> List.of(task("a", "unknown")));
+		var failure = assertThrows(ExerciseRelease.Unavailable.class, bad::catalogue);
+		assertTrue(failure.blockedExercises().isEmpty());
+		assertThrows(ExerciseRelease.Unavailable.class, () -> ExerciseReleases.forRevision("missing-parent"));
+	}
+
 	private static ExerciseCatalogue catalogue(Exercise... tasks) {
 		return new ExerciseCatalogue("test", List.of(tasks));
 	}

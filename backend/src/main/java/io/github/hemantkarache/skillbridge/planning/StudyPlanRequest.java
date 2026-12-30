@@ -5,14 +5,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import io.github.hemantkarache.skillbridge.catalogue.ExerciseReleases;
 import io.github.hemantkarache.skillbridge.planning.StudyPlanScheduler.InvalidDeferral;
 
 import static io.github.hemantkarache.skillbridge.planning.StudyPlanException.Code.INVALID_REQUEST;
 
 record StudyPlanRequest(StudyGoalUpdate goal, Set<String> deferred) {
 
-	static StudyPlanRequest preview(Map<String, Object> body) {
+	static StudyPlanRequest preview(Map<String, Object> body, int exerciseCount) {
 		if (!Set.of("goal", "deferred").containsAll(body.keySet())) {
 			throw new StudyPlanException(INVALID_REQUEST);
 		}
@@ -24,7 +23,7 @@ record StudyPlanRequest(StudyGoalUpdate goal, Set<String> deferred) {
 			goal = StudyGoalUpdate.from(fields);
 		}
 		if (!(body.getOrDefault("deferred", List.of()) instanceof List<?> keys)
-				|| keys.size() > ExerciseReleases.current().published().size()) {
+				|| keys.size() > exerciseCount) {
 			throw new InvalidDeferral();
 		}
 		var unique = new HashSet<String>();

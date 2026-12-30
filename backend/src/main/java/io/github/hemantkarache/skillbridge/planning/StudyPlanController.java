@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+import io.github.hemantkarache.skillbridge.catalogue.ExerciseRelease;
 import io.github.hemantkarache.skillbridge.identity.StudentPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
@@ -38,10 +39,12 @@ public class StudyPlanController {
 
 	private final StudyPlanService plans;
 	private final PlanPreviews previews;
+	private final ExerciseRelease release;
 
-	StudyPlanController(StudyPlanService plans, PlanPreviews previews) {
+	StudyPlanController(StudyPlanService plans, PlanPreviews previews, ExerciseRelease release) {
 		this.plans = plans;
 		this.previews = previews;
+		this.release = release;
 	}
 
 	@GetMapping
@@ -55,7 +58,7 @@ public class StudyPlanController {
 	public ResponseEntity<Proposal> preview(@AuthenticationPrincipal StudentPrincipal student,
 			HttpServletRequest request, @RequestBody Map<String, Object> body) {
 		long id = owner(student, request);
-		var draft = StudyPlanRequest.preview(body);
+		var draft = StudyPlanRequest.preview(body, release.catalogue().published().size());
 		var result = plans.preview(id, draft.goal(), draft.deferred());
 		var view = StudyPlanView.preview(result);
 		var previewId = previews.remember(result.approval());
@@ -119,6 +122,12 @@ public class StudyPlanController {
 	@ExceptionHandler(StudyGoalException.class)
 	ResponseEntity<?> invalidFields(StudyGoalException failure) {
 		return error(HttpStatus.BAD_REQUEST, failure.code().name());
+	}
+
+	@ExceptionHandler(ExerciseRelease.Unavailable.class)
+	ResponseEntity<?> catalogueUnavailable(ExerciseRelease.Unavailable failure) {
+		return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
+				.body(Map.of("code", "CATALOGUE_UNAVAILABLE", "blockedExercises", failure.blockedExercises()));
 	}
 
 	@ExceptionHandler(StudyPlanException.class)

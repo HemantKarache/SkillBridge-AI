@@ -8,7 +8,28 @@ import { fieldMessages, goalErrors, goalPayload } from '../profile/goalRules.js'
 import { dateLabel, ProposedSchedule } from './Exercises.jsx';
 import PlanDialog from './PlanDialog.jsx';
 
-function PreviewIssue({ code, reset, retry, conflict }) {
+function PreviewIssue({ issue, hasPlan, reset, retry, conflict }) {
+  const { code, blockedExercises = [] } = issue;
+  if (code === 'CATALOGUE_UNAVAILABLE') {
+    return (
+      <Alert variant="error" className="wrap-anywhere rounded-control border border-divider p-4">
+        <p className="font-bold">Schedule preview unavailable</p>
+        {blockedExercises.length ? (
+          <>
+            <p className="mt-2 text-ink">Some exercises depend on each other in a loop. These exercises are blocked.</p>
+            <ul className="my-2 list-disc pl-5 text-ink">
+              {blockedExercises.map((title, index) => <li key={index}><bdi>{title}</bdi></li>)}
+            </ul>
+          </>
+        ) : <p className="mt-2 text-ink">The exercise catalogue is temporarily unavailable.</p>}
+        <p className="mt-2 text-muted">
+          {hasPlan ? 'Your saved plan and progress are unchanged. Choose Cancel to return to your plan.'
+            : 'Your saved goal is unchanged.'}
+        </p>
+        <Button variant="secondary" className="mt-3 text-ink" onClick={retry}>Retry preview</Button>
+      </Alert>
+    );
+  }
   if (code === 'JOB_REVIEW_REQUIRED' || code === 'GOAL_REQUIRED') {
     return code === 'JOB_REVIEW_REQUIRED'
       ? <Alert variant="warning">Confirm at least one required skill first. <Link className="font-bold underline" to="/job">Review target job</Link></Alert>
@@ -66,7 +87,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
         if (signal.aborted || onSessionError(error)) return;
         if (error.code === 'INVALID_GOAL' && error.fields?.length) {
           setResult({ request, fields: Object.fromEntries(error.fields.map((name) => [name, fieldMessages[name]])) });
-        } else setResult({ request, code: error.code ?? 'UNKNOWN' });
+        } else setResult({ request, code: error.code ?? 'UNKNOWN', blockedExercises: error.blockedExercises });
       }
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -80,7 +101,9 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
   return (
     <PlanDialog title={plan ? 'Review schedule' : 'Preview study plan'} close={close} saving={saving} wide actions={
       <>
-        <span className="mr-auto hidden text-sm text-muted fields:block">Confirm to save this goal and schedule together.</span>
+        <span className="mr-auto hidden text-sm text-muted fields:block">
+          {current?.code === 'CATALOGUE_UNAVAILABLE' ? 'Retrying keeps your edits.' : 'Confirm to save this goal and schedule together.'}
+        </span>
         <Button variant="secondary" className="w-auto px-4" disabled={saving} onClick={close}>Cancel</Button>
         <Button className="w-auto px-4" disabled={!current?.proposal || saving} onClick={() => save(current.proposal)}>
           <Check size={17} aria-hidden="true" /> {saving ? 'Saving…' : 'Confirm plan'}
@@ -92,7 +115,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <p className="eyebrow">Study settings</p>
             <button type="button" className="text-link text-sm split:hidden"
-              onClick={() => summary.current.focus()}>See schedule ↓</button>
+              onClick={() => summary.current.focus()}>{current?.code === 'CATALOGUE_UNAVAILABLE' ? 'See issue ↓' : 'See schedule ↓'}</button>
           </div>
           <p className="mt-2 mb-4 text-sm text-muted">
             Saved goal · {goal.dailyMinutes} min per day through {dateLabel(goal.deadline)} ({goal.timeZone}).
@@ -111,7 +134,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
               {' '}Review the new dates before confirming.</Alert>
           )}
           {invalid ? <p role="status">Correct the highlighted settings to preview your schedule.</p>
-            : current?.code ? <PreviewIssue code={current.code} conflict={conflict}
+            : current?.code ? <PreviewIssue issue={current} hasPlan={Boolean(plan)} conflict={conflict}
                 retry={() => setDraft({ ...draft })} reset={() => setDraft({ ...draft, deferred: [] })} />
             : current?.proposal ? (
               <fieldset className="min-w-0" disabled={saving}>

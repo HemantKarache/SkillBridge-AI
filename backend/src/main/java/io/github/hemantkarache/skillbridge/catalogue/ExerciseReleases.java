@@ -5,25 +5,26 @@ import java.util.List;
 /** Keep published releases available by revision when adding a new one. */
 public final class ExerciseReleases {
 
-	private static final ExerciseCatalogue FIRST = firstRelease();
+	private static final ExerciseRelease FIRST = new ExerciseRelease("exercises-1", ExerciseReleases::firstRelease);
+	public static final ExerciseRelease CURRENT = FIRST;
 
 	private ExerciseReleases() {
 	}
 
 	public static ExerciseCatalogue current() {
-		return FIRST;
+		return CURRENT.catalogue();
 	}
 
 	// An old plan must never silently pick up another release's content or estimates.
 	public static ExerciseCatalogue forRevision(String revision) {
 		if (FIRST.revision().equals(revision)) {
-			return FIRST;
+			return FIRST.catalogue();
 		}
-		throw new IllegalArgumentException("Unknown exercise catalogue revision " + revision);
+		throw new ExerciseRelease.Unavailable(revision, null);
 	}
 
-	private static ExerciseCatalogue firstRelease() {
-		return new ExerciseCatalogue("exercises-1", List.of(
+	private static List<Exercise> firstRelease() {
+		return List.of(
 				// The five exercises from the internship example in section 6 of the SRS.
 				new Exercise("http-rest", "REST APIs", "Review HTTP and REST", 60,
 						"Describe the request a client will send before building the endpoint.",
@@ -133,6 +134,6 @@ public final class ExerciseReleases {
 				new Exercise("excel-budget", "Excel", "Calculate remaining study time", 30,
 						"Compare the remaining workload with the time available before a deadline.",
 						"For 180 minutes of work, verify a formula shows a shortfall of 60 at a budget of 120 and zero at 180.",
-						List.of())));
+						List.of()));
 	}
 }

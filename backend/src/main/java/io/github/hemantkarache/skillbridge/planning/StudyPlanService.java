@@ -11,7 +11,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
-import io.github.hemantkarache.skillbridge.catalogue.ExerciseReleases;
+import io.github.hemantkarache.skillbridge.catalogue.ExerciseRelease;
 import io.github.hemantkarache.skillbridge.comparison.ComparisonService;
 import io.github.hemantkarache.skillbridge.identity.StudentAccountLock;
 import io.github.hemantkarache.skillbridge.planning.SavedStudyPlan.Sources;
@@ -51,19 +51,26 @@ class StudyPlanService {
 	private final StudyGoalRepository goals;
 	private final StudyPlanRepository plans;
 	private final ComparisonService comparisons;
+	private final ExerciseRelease release;
 	private final Clock clock;
 
 	StudyPlanService(StudentAccountLock accounts, StudyGoalRepository goals, StudyPlanRepository plans,
-			ComparisonService comparisons, Clock clock) {
+			ComparisonService comparisons, ExerciseRelease release, Clock clock) {
 		this.accounts = accounts;
 		this.goals = goals;
 		this.plans = plans;
 		this.comparisons = comparisons;
+		this.release = release;
 		this.clock = clock;
 	}
 
+	// A saved plan only needs the latest revision label. Its exercises come from its pinned release.
+	private Sources sources(long studentId) {
+		return plans.sources(studentId, release.revision());
+	}
+
 	Optional<SavedStudyPlan> read(long studentId) {
-		return plans.find(studentId, plans.sources(studentId), plans.history(studentId));
+		return plans.find(studentId, sources(studentId), plans.history(studentId));
 	}
 
 	// Read the goal in the same transaction as its slots, even when the deadline has passed.
@@ -98,14 +105,14 @@ class StudyPlanService {
 		goal.apply(schedule.window());
 		// Make the managed goal's revision visible to JDBC in this same transaction.
 		goals.flush();
-		Sources updated = plans.sources(studentId);
+		Sources updated = sources(studentId);
 		plans.replace(studentId, request.planRev(), updated, now, schedule);
 		return plans.find(studentId, updated, fresh.history()).orElseThrow();
 	}
 
 	private Preview calculate(long studentId, StudyGoalUpdate proposal, Set<String> deferred,
 			Approval expected, Instant now) {
-		Sources current = plans.sources(studentId);
+		Sources current = sources(studentId);
 		var history = plans.history(studentId);
 		var saved = plans.find(studentId, current, history);
 		long planRev = saved.map(SavedStudyPlan::planRev).orElse(0L);
@@ -132,7 +139,7 @@ class StudyPlanService {
 			throw new StudyPlanException(PLAN_CONFLICT);
 		}
 
-		var catalogue = ExerciseReleases.current();
+		var catalogue = release.catalogue();
 		var scheduler = new StudyPlanScheduler(catalogue, proposal, history, Clock.fixed(now, ZoneOffset.UTC));
 		StudySchedule schedule;
 		if (saved.isPresent() && saved.get().sources().sameExercises(current)) {
@@ -163,7 +170,7 @@ class StudyPlanService {
 		if (recorded != null) {
 			return recorded;
 		}
-		var plan = plans.find(studentId, plans.sources(studentId), history)
+		var plan = plans.find(studentId, sources(studentId), history)
 				.orElseThrow(() -> new StudyPlanException(TASK_NOT_FOUND));
 		var exercise = plan.entries().stream().map(entry -> entry.task().exercise())
 				.filter(item -> item.key().equals(exerciseKey)).findFirst()

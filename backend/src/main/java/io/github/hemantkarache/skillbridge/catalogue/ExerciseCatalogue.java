@@ -88,8 +88,9 @@ public final class ExerciseCatalogue {
 		}
 		if (result.size() != size) {
 			var blocked = IntStream.range(0, size).filter(i -> remaining[i] > 0)
-					.mapToObj(i -> published.get(i).key()).toList();
-			throw new DependencyCycle(blocked);
+					.mapToObj(published::get).toList();
+			throw new DependencyCycle(blocked.stream().map(Exercise::key).toList(),
+					blocked.stream().map(Exercise::title).toList());
 		}
 		return List.copyOf(result);
 	}
@@ -98,10 +99,16 @@ public final class ExerciseCatalogue {
 	public static final class DependencyCycle extends IllegalArgumentException {
 
 		private final List<String> blockedKeys;
+		private final List<String> blockedTitles;
 
-		private DependencyCycle(List<String> blockedKeys) {
+		private DependencyCycle(List<String> blockedKeys, List<String> blockedTitles) {
 			super("Exercise dependency cycle blocks " + blockedKeys);
-			this.blockedKeys = List.copyOf(blockedKeys);
+			this.blockedKeys = blockedKeys;
+			this.blockedTitles = blockedTitles;
+		}
+
+		List<String> blockedTitles() {
+			return blockedTitles;
 		}
 
 		public List<String> blockedKeys() {

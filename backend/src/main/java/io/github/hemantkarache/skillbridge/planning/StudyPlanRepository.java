@@ -37,14 +37,14 @@ class StudyPlanRepository {
 				Long.class, studentId).isEmpty();
 	}
 
-	Sources sources(long studentId) {
+	Sources sources(long studentId, String catalogueRevision) {
 		return jdbc.query("""
 				SELECT p.skill_rev, g.goal_rev, j.job_rev FROM profiles p
 				LEFT JOIN study_goals g ON g.student_id = p.student_id
 				LEFT JOIN target_jobs j ON j.student_id = p.student_id
 				WHERE p.student_id = ?
 				""", (row, index) -> new Sources(row.getLong(1), row.getLong(2), row.getLong(3),
-						ExerciseReleases.current().revision()), studentId)
+						catalogueRevision), studentId)
 				.stream().findFirst().orElseThrow(() -> new StudyPlanException(StudyPlanException.Code.ACCOUNT_NOT_FOUND));
 	}
 

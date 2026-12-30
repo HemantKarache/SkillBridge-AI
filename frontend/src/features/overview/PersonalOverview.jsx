@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
 import useComparison from '../comparison/useComparison.js';
 import { dateLabel, ExerciseDialog, ExerciseRow, Independent } from '../plan/Exercises.jsx';
-import { GoalBanner, ReviewNotice } from '../plan/PlanSummary.jsx';
+import { GoalBanner, PlanLoadError, ReviewNotice } from '../plan/PlanSummary.jsx';
 import usePlan from '../plan/usePlan.js';
 
 function Goal({ goal, plan }) {
@@ -167,7 +167,7 @@ export default function PersonalOverview(props) {
           <p role="status" className="text-muted">{waiting || saving ? 'Waiting for your save…' : 'Loading your study plan…'}</p>
         ) : data.failed ? (
           <section className="panel p-5">
-            <Alert variant="error" className="mb-4">Couldn’t load your study plan.</Alert>
+            <PlanLoadError catalogueUnavailable={data.catalogueUnavailable} fallback="Couldn’t load your study plan." />
             <Button variant="secondary" onClick={reload}>Retry plan</Button>
           </section>
         ) : plan ? <Today plan={plan} open={open} /> : <FirstPlan goal={data.goal} comparison={result?.comparison} />}

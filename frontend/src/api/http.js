@@ -1,4 +1,4 @@
-// Only these documented codes and field names may reach the UI from an error body.
+// Only documented error codes, goal field names and validated exercise titles reach the UI.
 const errors = {
   400: ['INVALID_REQUEST', 'INVALID_EMAIL', 'INVALID_PASSWORD', 'INVALID_REVISION',
     'INVALID_EDUCATION', 'INVALID_SKILLS', 'INVALID_GOAL', 'INVALID_DESCRIPTION',
@@ -8,7 +8,7 @@ const errors = {
   404: ['NOT_FOUND', 'ACCOUNT_NOT_FOUND', 'PROFILE_NOT_FOUND', 'TASK_NOT_FOUND'],
   409: ['REGISTRATION_CONFLICT', 'ALREADY_SIGNED_IN', 'PROFILE_CONFLICT', 'GOAL_CONFLICT', 'JOB_CONFLICT',
     'PLAN_PREVIEW_REQUIRED', 'GOAL_REQUIRED', 'JOB_REVIEW_REQUIRED', 'PLAN_CONFLICT'],
-  503: ['AUTHENTICATION_UNAVAILABLE'],
+  503: ['AUTHENTICATION_UNAVAILABLE', 'CATALOGUE_UNAVAILABLE'],
 };
 const goalFields = ['targetRole', 'deadline', 'dailyMinutes', 'timeZone'];
 
@@ -27,7 +27,12 @@ function rejection(status, data) {
   const fields = code === 'INVALID_GOAL' && Array.isArray(data.fields)
     ? goalFields.filter((field) => data.fields.includes(field))
     : [];
-  return new ApiError(code, status, fields);
+  const error = new ApiError(code, status, fields);
+  if (code === 'CATALOGUE_UNAVAILABLE' && Array.isArray(data.blockedExercises)
+      && data.blockedExercises.every((title) => typeof title === 'string' && title.trim() && title.length <= 1000)) {
+    error.blockedExercises = data.blockedExercises;
+  }
+  return error;
 }
 
 // Bound the entire exchange, including the time spent reading a response body.
