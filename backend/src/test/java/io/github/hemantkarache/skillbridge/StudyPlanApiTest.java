@@ -11,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import io.github.hemantkarache.skillbridge.catalogue.Exercise;
+import io.github.hemantkarache.skillbridge.catalogue.ExerciseRelease;
+import io.github.hemantkarache.skillbridge.catalogue.ExerciseReleases;
 import io.github.hemantkarache.skillbridge.identity.StudentRegistrationService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +53,8 @@ class StudyPlanApiTest {
 	@Autowired private JsonMapper json;
 	@Autowired private StudentRegistrationService registration;
 	@MockitoBean private Clock clock;
+	@MockitoBean private ExerciseRelease release;
+	private long studentId;
 
 	private final HttpClient client = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY)
 			.version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(10)).build();
@@ -60,7 +65,9 @@ class StudyPlanApiTest {
 	void prepare() throws Exception {
 		assertEquals("skillbridge_test", jdbc.queryForObject("SELECT DATABASE()", String.class));
 		when(clock.instant()).thenReturn(START);
-		registration.register(email, PHRASE);
+		when(release.revision()).thenReturn(ExerciseReleases.CURRENT.revision());
+		when(release.catalogue()).thenReturn(ExerciseReleases.current());
+		studentId = registration.register(email, PHRASE);
 		student.login(email);
 	}
 
@@ -401,6 +408,86 @@ class StudyPlanApiTest {
 		assertEquals("PREREQUISITE_COMPLETED", saved.get("reviewReasons").get(0).asString());
 		assertEquals(4, saved.get("unscheduled").size());
 		assertTrue(preview(Map.of()).get("plan").get("unscheduled").isEmpty());
+	}
+
+	@Test
+	void aCycleRejectsPreviewAndApprovalWithoutChangingTheGoalOrRecordedWork() throws Exception {
+		setupPlanInputs();
+		create();
+		student.put(COMPLETE, Map.of(), 200);
+		var before = current();
+		var originalGoal = student.get(GOAL, 200);
+		var pending = confirm(preview(Map.of("goal", goal(180, 1))));
+		breakCatalogue();
+
+		for (var response : List.of(student.post(PREVIEW, Map.of(), 503), student.put(PLAN, pending, 503))) {
+			error(response, "CATALOGUE_UNAVAILABLE");
+			assertEquals(2, response.size());
+			assertEquals(3, response.get("blockedExercises").size());
+			assertEquals("Read a list", response.get("blockedExercises").get(0).asString());
+			assertEquals("Sort a list", response.get("blockedExercises").get(1).asString());
+			assertEquals("Display a list", response.get("blockedExercises").get(2).asString());
+		}
+		assertEquals(before, current());
+		assertEquals(originalGoal, student.get(GOAL, 200));
+	}
+
+	@Test
+	void aBrokenUpdateStillAllowsReadingAndCompletingTheLastApprovedRelease() throws Exception {
+		setupPlanInputs();
+		create();
+		when(release.revision()).thenReturn("broken-update");
+		breakCatalogue();
+		error(student.post(PREVIEW, Map.of(), 503), "CATALOGUE_UNAVAILABLE");
+		var saved = current();
+		assertEquals("CATALOGUE_CHANGED", saved.get("reviewReasons").get(0).asString());
+		assertEquals("exercises-1", saved.get("sources").get("catalogueRev").asString());
+		student.put(COMPLETE, Map.of(), 200);
+		student.put(COMPLETE, Map.of(), 200);
+		assertEquals(1, current().get("progressRev").asInt());
+		assertEquals(60, current().get("minutesUsedToday").asInt());
+	}
+
+	@Test
+	void aBrokenFirstPreviewNeverCreatesAPlanOrChangesTheSavedGoal() throws Exception {
+		setupPlanInputs();
+		var before = student.get(GOAL, 200);
+		breakCatalogue();
+		var failure = student.post(PREVIEW, Map.of("goal", goal(180, 1)), 503);
+		error(failure, "CATALOGUE_UNAVAILABLE");
+		assertFalse(failure.has("previewId"));
+		assertTrue(current().isNull());
+		assertEquals(before, student.get(GOAL, 200));
+	}
+
+	@Test
+	void aMissingArchiveCannotBeMistakenForAnEmptyPlanOrReplaced() throws Exception {
+		setupPlanInputs();
+		var saved = create();
+		var pending = confirm(preview(Map.of("goal", goal(180, 1))));
+		String sql = "UPDATE study_plans SET catalogue_rev = ? WHERE student_id = ?";
+		jdbc.update(sql, "missing-archive", studentId);
+		try {
+			var response = student.get(PLAN, 503);
+			error(response, "CATALOGUE_UNAVAILABLE");
+			assertTrue(response.get("blockedExercises").isEmpty());
+			assertEquals(2, response.size());
+			error(student.post(PREVIEW, Map.of(), 503), "CATALOGUE_UNAVAILABLE");
+			error(student.put(PLAN, pending, 503), "CATALOGUE_UNAVAILABLE");
+			error(student.put(COMPLETE, Map.of(), 503), "CATALOGUE_UNAVAILABLE");
+		} finally {
+			jdbc.update(sql, "exercises-1", studentId);
+		}
+		assertEquals(saved, current());
+	}
+
+	private void breakCatalogue() {
+		var invalid = new ExerciseRelease("broken-update", () -> List.of(
+				new Exercise("a", "Java", "Read a list", 30, "Reason", "Check", List.of("b")),
+				new Exercise("b", "Java", "Sort a list", 30, "Reason", "Check", List.of("a")),
+				new Exercise("c", "Java", "Display a list", 30, "Reason", "Check", List.of("a")),
+				new Exercise("d", "Java", "Unrelated", 30, "Reason", "Check", List.of())));
+		when(release.catalogue()).thenAnswer(call -> invalid.catalogue());
 	}
 
 	private static void error(JsonNode response, String code) {

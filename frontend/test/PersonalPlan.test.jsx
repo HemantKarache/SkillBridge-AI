@@ -315,3 +315,65 @@ test('shows unsupported gaps separately without inventing a completion percentag
   expect(screen.getByText('GraphQL')).toBeVisible();
   expect(screen.queryByText(/\d+%/)).toBeNull();
 });
+
+const catalogueFailure = (blockedExercises = []) => Response.json({
+  code: 'CATALOGUE_UNAVAILABLE', message: 'Private detail', blockedExercises,
+}, { status: 503 });
+
+test('a cycle blocks confirmation, preserves edits and deferrals and retries only the preview', async () => {
+  await adjust();
+  preview.mockImplementationOnce(() => catalogueFailure(['Read a list', 'Sort a list']))
+    .mockImplementationOnce(() => Response.json(held));
+  click('Defer ' + rest.title);
+  await waitForButton('Retry preview');
+  expect(inDialog().getByRole('alert')).toHaveTextContent(/depend on each other in a loop/);
+  expect(inDialog().getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Read a list', 'Sort a list']);
+  expect(screen.queryByText(/Private detail/)).toBeNull();
+  expect(button('Confirm plan')).toBeDisabled();
+  click('Retry preview');
+  await confirmReady();
+  expect(preview.mock.calls[2][0].body).toBe(preview.mock.calls[1][0].body);
+  expect(button('Include ' + rest.title)).toBeEnabled();
+  click('Cancel');
+  expect(button(/Review HTTP and REST/)).toBeEnabled();
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('a first preview with invalid catalogue details keeps the edited goal without inventing a plan', async () => {
+  read.mockImplementation(() => Response.json({ plan: null }));
+  open();
+  fireEvent.click(await waitForButton('Preview my plan'));
+  preview.mockImplementation(() => catalogueFailure(['private title', { stack: 'Private detail' }]));
+  setTime('180');
+  await waitForButton('Retry preview');
+  expect(inDialog().getByRole('alert')).toHaveTextContent('Your saved goal is unchanged');
+  expect(inDialog().queryByText(/private/i)).toBeNull();
+  expect(screen.getByLabelText('Daily study time')).toHaveValue('180');
+  expect(button('Confirm plan')).toBeDisabled();
+  click('Cancel');
+  expect(button('Preview my plan')).toBeEnabled();
+  expect(approve).not.toHaveBeenCalled();
+  expect(saveGoal).not.toHaveBeenCalled();
+});
+
+test('a catalogue rejection during approval reloads the saved plan without repeating the write', async () => {
+  await adjust();
+  approve.mockImplementationOnce(() => catalogueFailure());
+  click('Confirm plan');
+  await screen.findByText(/Your changes weren’t saved/);
+  await waitForButton('Adjust plan');
+  expect(approve).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a missing archived release allows a fresh read without offering to replace the plan', async () => {
+  read.mockImplementationOnce(() => catalogueFailure());
+  open();
+  await waitForButton('Retry plan');
+  expect(screen.getByRole('alert')).toHaveTextContent('Your plan and progress are still saved');
+  expect(screen.queryByText('Preview my plan')).toBeNull();
+  click('Retry plan');
+  await waitForButton('Adjust plan');
+  expect(preview).not.toHaveBeenCalled();
+});

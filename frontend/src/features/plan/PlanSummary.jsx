@@ -14,6 +14,16 @@ const changes = {
   PREREQUISITE_COMPLETED: 'A completed prerequisite may unlock more work.',
 };
 
+export function PlanLoadError({ catalogueUnavailable, fallback }) {
+  return (
+    <Alert variant="error" className="mb-4">
+      {catalogueUnavailable
+        ? 'The exercise catalogue for your saved plan is unavailable. Your plan and progress are still saved. Try again later.'
+        : fallback}
+    </Alert>
+  );
+}
+
 export function ReviewNotice({ plan, children }) {
   if (!plan.reviewReasons.length) return null;
   return (

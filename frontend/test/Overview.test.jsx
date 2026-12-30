@@ -330,3 +330,14 @@ test('drops the previous schedule and coverage when the browser changes accounts
   expect(screen.queryByText('GraphQL')).toBeNull();
   expect(screen.queryByText(goal.targetRole)).toBeNull();
 });
+
+test('missing saved exercise content leaves skill coverage available and allows a plan retry', async () => {
+  read.mockImplementationOnce(() => Response.json({ code: 'CATALOGUE_UNAVAILABLE' }, { status: 503 }));
+  open();
+  await visible(/Your plan and progress are still saved/);
+  await visible('33%');
+  expect(screen.queryByText('Set your study goal')).toBeNull();
+  click('Retry plan');
+  await visible(rest.title);
+  expect(gaps).toHaveBeenCalledOnce();
+});

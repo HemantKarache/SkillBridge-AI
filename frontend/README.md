@@ -141,6 +141,12 @@ When you open **Study plan** after missing a day and the deadline is still open,
 
 If the plan changed elsewhere or the preview expired, check the latest schedule and open a fresh preview. If a save response is lost, the page requests the saved plan again. Check your plan and completion history before retrying.
 
+### When the exercise catalogue is unavailable
+
+A prerequisite loop prevents a new schedule. The preview lists the affected exercises, including any that depend on the loop. On a narrow screen, choose **See issue** to jump to the explanation. **Confirm plan** stays disabled. **Retry preview** keeps the edited settings and deferrals. **Cancel** closes the review and returns to the saved plan, if one exists.
+
+If approval fails because the catalogue is unavailable, the app reloads the saved version. Open a fresh preview when the catalogue is available again. If the saved version itself cannot load, choose **Retry plan** later. Overview can still show skill coverage. A skill without a matching exercise continues to appear under **Independent practice**.
+
 ## Check your overview
 
 Sign in and open **Overview** (**Home** on a phone). With a new account, follow the links to save a goal, enter profile skills and confirm the job requirements. Opening Overview reads saved information. Drafts stay in their editors.

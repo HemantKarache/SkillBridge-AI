@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-import { GoalBanner, ReviewNotice } from './PlanSummary.jsx';
+import { GoalBanner, PlanLoadError, ReviewNotice } from './PlanSummary.jsx';
 import { ExerciseDialog, History, Schedule } from './Exercises.jsx';
 import PlanReview from './PlanReview.jsx';
 import usePlan from './usePlan.js';
@@ -79,7 +79,7 @@ export default function PersonalPlan(props) {
       {!data ? <p role="status" className="text-muted">{props.waiting || saving ? 'Waiting for your save…' : 'Loading your study plan…'}</p>
         : data.failed ? (
           <section className="panel max-w-lg p-6">
-            <Alert variant="error" className="mb-4">We couldn’t load your study plan. Check your connection and try again.</Alert>
+            <PlanLoadError catalogueUnavailable={data.catalogueUnavailable} fallback="We couldn’t load your study plan. Check your connection and try again." />
             <Button variant="secondary" onClick={reload}>Retry plan</Button>
           </section>
         ) : (

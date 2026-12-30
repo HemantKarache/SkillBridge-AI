@@ -84,3 +84,13 @@ test('rejects an inconsistent preview before confirmation', async () => {
   reply(owner);
   await expect(client.previewPlan({ goal, deferred: [] }, 17)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
 });
+
+test('only recognises catalogue failures with the documented status and never copies raw diagnostics', async () => {
+  const body = { code: 'CATALOGUE_UNAVAILABLE', blockedExercises: ['Write a query'], message: 'Stack trace' };
+  reply(body, 500);
+  await expect(client.getPlan()).rejects.toMatchObject({ code: 'HTTP_ERROR', message: 'HTTP_ERROR' });
+  reply(body, 503);
+  await expect(client.getPlan()).rejects.toMatchObject({
+    code: body.code, status: 503, blockedExercises: body.blockedExercises, message: body.code,
+  });
+});
