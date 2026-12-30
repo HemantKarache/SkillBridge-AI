@@ -1,5 +1,6 @@
 import { isCalendarDate } from '../calendar.js';
 import { skillKey } from '../features/profile/profileRules.js';
+import { currentPlan, previewKey, proposal, receipt, taskKey } from './plan.js';
 import { ApiError, request } from './http.js';
 
 function checked(data, valid) {
@@ -189,6 +190,13 @@ export function createApiClient() {
     }
   }
 
+  async function planWrite(method, path, payload, owner, expected, signal) {
+    if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');
+    const data = await write(method, path, payload, expected, owner, signal);
+    await checkOwner(owner, signal);
+    return data;
+  }
+
   return {
     prepare,
     async health(signal) {
@@ -217,6 +225,24 @@ export function createApiClient() {
       if (!Number.isSafeInteger(owner) || owner < 1) throw new ApiError('SESSION_CHANGED');
       const data = await write('POST', 'me/job/suggestions', { description }, 200, owner, signal);
       return suggestions(data, description);
+    },
+    getPlan: (signal, owner) => readOwned('me/plan', (data) => currentPlan(data, goal), signal, owner),
+    async previewPlan({ goal: settings, deferred }, owner, signal) {
+      const { targetRole, deadline, dailyMinutes, timeZone, goalRev } = settings;
+      const payload = { goal: { targetRole, deadline, dailyMinutes, timeZone, goalRev }, deferred };
+      const data = await planWrite('POST', 'me/plan/preview', payload, owner, 200, signal);
+      return proposal(data, goal);
+    },
+    async approvePlan({ previewId, plan }, owner) {
+      if (!previewKey(previewId)) throw new ApiError('INVALID_REQUEST');
+      const data = await planWrite('PUT', 'me/plan', { previewId }, owner, plan.planRev ? 200 : 201);
+      const saved = currentPlan(data, goal);
+      return checked(saved, saved && saved.planRev === plan.planRev + 1);
+    },
+    async completeTask(id, owner) {
+      if (!taskKey(id)) throw new ApiError('INVALID_REQUEST');
+      const data = await planWrite('PUT', 'me/plan/tasks/' + id + '/completion', {}, owner, 200);
+      return receipt(data, id);
     },
     getGoal: (signal, owner) => readOwned('me/goal', goal, signal, owner),
     async saveGoal({ targetRole, deadline, dailyMinutes, timeZone, goalRev }, owner) {

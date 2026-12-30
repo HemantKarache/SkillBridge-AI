@@ -1,0 +1,317 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import App from '../src/app/App.jsx';
+import { goal, rest, endpoint, day, plan, proposal, previewId, receipt, progressed } from './planExample.js';
+
+const denied = (status, code, fields) => Response.json({ code, fields, message: 'Private detail' }, { status });
+const button = (name) => screen.getByRole('button', { name });
+const click = (name) => fireEvent.click(button(name));
+const visit = (name) => fireEvent.click(screen.getByRole('link', { name }));
+const waitForButton = (name) => screen.findByRole('button', { name }, { timeout: 3000 });
+const inDialog = () => within(screen.getByRole('dialog'));
+const confirmReady = () => waitFor(() => expect(button('Confirm plan')).toBeEnabled(), { timeout: 3000 });
+const setTime = (value) => fireEvent.change(screen.getByLabelText('Daily study time'), { target: { value } });
+const emptyGoal = { goalRev: 0, targetRole: null, deadline: null, dailyMinutes: null, timeZone: null };
+const held = {
+  ...proposal,
+  deferred: [rest.taskId],
+  plan: {
+    ...proposal.plan, days: [{ ...day, tasks: [], scheduledMinutes: 0 }],
+    unscheduled: [
+      { task: rest, reason: 'DEFERRED', blockedBy: [] },
+      { task: endpoint, reason: 'BLOCKED', blockedBy: [rest.taskId] },
+    ],
+  },
+};
+
+let read, identity, preview, approve, complete, getGoal, saveGoal;
+beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  // jsdom does not provide the native dialog top layer.
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
+  identity = vi.fn(() => Response.json({ studentId: 42 }));
+  read = vi.fn(() => Response.json({ plan }));
+  getGoal = vi.fn(() => Response.json(goal));
+  saveGoal = vi.fn(() => denied(409, 'PLAN_PREVIEW_REQUIRED'));
+  preview = vi.fn(() => Response.json(proposal));
+  approve = vi.fn(() => Response.json({ plan: { ...plan, planRev: 2 } }));
+  complete = vi.fn(() => Response.json(receipt));
+  vi.stubGlobal('fetch', (path, options) => {
+    if (path === '/api/session') return identity();
+    if (path === '/api/csrf') return Response.json({ headerName: 'X-CSRF-TOKEN', token: 'example' });
+    if (path === '/api/me/plan') return (options.method === 'GET' ? read : approve)(options);
+    if (path === '/api/me/plan/preview') return preview(options);
+    if (path === '/api/me/plan/tasks/http-rest/completion') return complete(options);
+    if (path === '/api/me/goal') return (options.method === 'GET' ? getGoal : saveGoal)(options);
+    if (path === '/api/me/profile') return Response.json({ education: null, skills: [], profileRev: 0, skillRev: 0 });
+    throw new Error('Unexpected request');
+  });
+});
+afterEach(() => {
+  cleanup();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+  vi.unstubAllGlobals();
+});
+
+function open(path = '/plan') {
+  render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+}
+
+async function adjust() {
+  open();
+  fireEvent.click(await waitForButton('Adjust plan'));
+  await confirmReady();
+}
+
+test('waits for identity and leaves guests on the read-only sample', async () => {
+  identity.mockImplementation(() => denied(401, 'AUTHENTICATION_REQUIRED'));
+  open();
+  expect(screen.queryByText('Sample workspace')).toBeNull();
+  expect(await screen.findByText('Sample workspace')).toBeVisible();
+  expect(read).not.toHaveBeenCalled();
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('opens the sample separately and returns to the approved plan', async () => {
+  open('/plan/sample');
+  await screen.findByText('Signed in');
+  expect(read).not.toHaveBeenCalled();
+  visit('View my study plan');
+  await screen.findByText('0 of 2 complete');
+  expect(screen.getByText('120 of 120 min')).toBeVisible();
+  expect(screen.getByText('GraphQL')).toBeVisible();
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('links to the study goal if setup is incomplete', async () => {
+  read.mockImplementation(() => Response.json({ plan: null }));
+  getGoal.mockImplementation(() => Response.json(emptyGoal));
+  open();
+  await screen.findByText('Set your study goal', {}, { timeout: 3000 });
+  expect(screen.getByRole('link', { name: 'Set up study goal' })).toHaveAttribute('href', '/profile#study-goal');
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('offers job review when all skills are preferred', async () => {
+  read.mockImplementation(() => Response.json({ plan: null }));
+  preview.mockImplementation(() => denied(409, 'JOB_REVIEW_REQUIRED'));
+  open();
+  fireEvent.click(await waitForButton('Preview my plan'));
+  await screen.findByText(/Confirm at least one required/);
+  expect(inDialog().getByRole('link', { name: 'Review target job' })).toHaveAttribute('href', '/job');
+  expect(button('Confirm plan')).toBeDisabled();
+});
+
+test('creates the first plan only after explicit confirmation and reloads it', async () => {
+  read.mockImplementationOnce(() => Response.json({ plan: null }));
+  preview.mockImplementation(() => Response.json({ ...proposal, plan: { ...proposal.plan, planRev: 0 } }));
+  approve.mockImplementation(() => Response.json({ plan }, { status: 201 }));
+  open();
+  fireEvent.click(await waitForButton('Preview my plan'));
+  await confirmReady();
+  expect(approve).not.toHaveBeenCalled();
+  click('Confirm plan');
+  await screen.findByText('0 of 2 complete');
+  expect(approve.mock.calls[0][0].body).toBe(JSON.stringify({ previewId }));
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test('opens a prerequisite before recording completion and uses refreshed progress', async () => {
+  read.mockImplementationOnce(() => Response.json({ plan })).mockImplementation(() => Response.json({ plan: progressed }));
+  open();
+  fireEvent.click(await waitForButton(/Build an endpoint/));
+  expect(screen.queryByRole('button', { name: 'Mark complete' })).toBeNull();
+  click(rest.title);
+  expect(inDialog().getByText(rest.completionCheck)).toBeVisible();
+  expect(inDialog().getByText(rest.whySelected)).toBeVisible();
+  click('Mark complete');
+  expect(await screen.findByText('50%')).toBeVisible();
+  expect(screen.getByText('1 of 2 complete')).toBeVisible();
+  expect(complete).toHaveBeenCalledTimes(1);
+  click(/Review HTTP and REST/);
+  expect(screen.queryByRole('button', { name: 'Mark complete' })).toBeNull();
+});
+
+test('does not duplicate a completion while saving or replay a lost response', async () => {
+  let finish;
+  complete.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  open();
+  fireEvent.click(await waitForButton(/Review HTTP and REST/));
+  const submit = button('Mark complete');
+  fireEvent.click(submit);
+  fireEvent.click(submit);
+  await waitFor(() => expect(complete).toHaveBeenCalledTimes(1));
+  expect(button('Sign out')).toBeDisabled();
+  read.mockImplementation(() => Response.json({ plan: progressed }));
+  await act(async () => finish(denied(503, 'UNKNOWN')));
+  await screen.findByText(/couldn’t confirm completion/);
+  expect(await screen.findByText('50%')).toBeVisible();
+  expect(complete).toHaveBeenCalledTimes(1);
+});
+
+test('a missed day previews moved dates automatically and cancel preserves the original', async () => {
+  const from = '2099-04-02';
+  read.mockImplementation(() => Response.json({ plan: { ...plan,
+    days: [{ ...day, scheduledMinutes: 60, tasks: [endpoint] }],
+    missed: [{ scheduledOn: from, task: rest }], reviewReasons: ['MISSED_TASKS'] } }));
+  preview.mockImplementation(() => Response.json({ ...proposal, moves: [{ exerciseKey: rest.taskId, from, to: day.date }] }));
+  open();
+  await screen.findByText(/Moved from .*2 Apr 2099/);
+  expect(approve).not.toHaveBeenCalled();
+  click('Cancel');
+  expect(screen.getByText(/Due .*2 Apr 2099/)).toBeVisible();
+  expect(preview).toHaveBeenCalledTimes(1);
+});
+
+test('an expired plan keeps progress and requires a future date before preview', async () => {
+  read.mockImplementation(() => Response.json({ plan: { ...progressed, goal: { ...goal, deadline: '2000-01-01' },
+    days: [], missed: [{ task: endpoint, scheduledOn: '2000-01-01' }], reviewReasons: ['DEADLINE_PASSED', 'MISSED_TASKS'] } }));
+  open();
+  await screen.findByText('50%');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  click('Adjust plan');
+  expect(screen.getByText(/Choose today or a later date/)).toBeVisible();
+  expect(button('Confirm plan')).toBeDisabled();
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('deferral, dependent blockers and inclusion recompute without committing', async () => {
+  preview.mockImplementation(({ body }) => Response.json(JSON.parse(body).deferred.length ? held : proposal));
+  await adjust();
+  click('Defer ' + rest.title);
+  expect(button('Confirm plan')).toBeDisabled();
+  await screen.findByText('Waiting for Review HTTP and REST.');
+  click('Include ' + rest.title);
+  await confirmReady();
+  expect(preview.mock.calls.map(([options]) => JSON.parse(options.body).deferred)).toEqual([[], [rest.taskId], []]);
+  click('Cancel');
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('keeps saved deferrals until explicitly released even when a plan needs review', async () => {
+  read.mockImplementation(() => Response.json({ plan: { ...held.plan, approvedAt: plan.approvedAt, reviewReasons: ['JOB_CHANGED'] } }));
+  preview.mockImplementationOnce(() => denied(400, 'INVALID_DEFERRAL'));
+  open();
+  await screen.findByText(/Your job requirements changed/);
+  click('Adjust plan');
+  fireEvent.click(await waitForButton('Preview without deferrals'));
+  await confirmReady();
+  expect(preview.mock.calls.map(([options]) => JSON.parse(options.body).deferred)).toEqual([[rest.taskId], []]);
+});
+
+test('invalidates the previous preview on edit and ignores late replies', async () => {
+  let finish;
+  preview.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  open();
+  fireEvent.click(await waitForButton('Adjust plan'));
+  await waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
+  setTime('180');
+  await confirmReady();
+  expect(preview.mock.calls[0][0].signal.aborted).toBe(true);
+  await act(async () => finish(Response.json(held)));
+  expect(inDialog().queryByText(/Waiting for/)).toBeNull();
+  setTime('0');
+  expect(button('Confirm plan')).toBeDisabled();
+  expect(screen.getByText(/Enter a whole number/)).toBeVisible();
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('supports a corrected goal after a server validation error', async () => {
+  preview.mockImplementationOnce(() => denied(400, 'INVALID_GOAL', ['timeZone', 'private']));
+  open();
+  fireEvent.click(await waitForButton('Adjust plan'));
+  await screen.findByText(/Choose a time zone/);
+  expect(screen.queryByText('Private detail')).toBeNull();
+  fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'UTC' } });
+  await confirmReady();
+  expect(JSON.parse(preview.mock.calls[1][0].body).goal.timeZone).toBe('UTC');
+});
+
+test('a stale approval reloads the current plan without a second write', async () => {
+  approve.mockImplementation(() => denied(409, 'PLAN_CONFLICT'));
+  await adjust();
+  read.mockImplementation(() => Response.json({ plan: progressed }));
+  click('Confirm plan');
+  await screen.findByText(/preview expired/);
+  await screen.findByText('50%');
+  expect(approve).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('leaves the approved version intact when settings are cancelled', async () => {
+  await adjust();
+  setTime('180');
+  await confirmReady();
+  expect(JSON.parse(preview.mock.calls[1][0].body).goal.dailyMinutes).toBe(180);
+  click('Cancel');
+  expect(screen.getByText('120 min / day')).toBeVisible();
+  expect(saveGoal).not.toHaveBeenCalled();
+});
+
+test('uses the profile draft after PLAN_PREVIEW_REQUIRED and clears it on approval', async () => {
+  open('/profile');
+  await screen.findByLabelText('Target role');
+  fireEvent.click(await waitForButton('90 min'));
+  click('Save study goal');
+  await screen.findByRole('link', { name: 'Preview goal changes' });
+  visit('Preview goal changes');
+  await screen.findByRole('dialog');
+  expect(screen.getByLabelText('Daily study time')).toHaveValue('90');
+  await confirmReady();
+  const saved = { ...plan, planRev: 2, goal: { ...goal, goalRev: 2, dailyMinutes: 90 } };
+  approve.mockImplementationOnce(() => Response.json({ plan: saved }));
+  read.mockImplementation(() => Response.json({ plan: saved }));
+  click('Confirm plan');
+  await screen.findByText('90 min / day');
+  expect(screen.queryByText(/unsaved goal edits/)).toBeNull();
+  expect(saveGoal).toHaveBeenCalledTimes(1);
+});
+
+test('keeps a profile draft for comparison if another tab changed the goal before review', async () => {
+  open('/profile');
+  await screen.findByLabelText('Target role');
+  fireEvent.click(await waitForButton('90 min'));
+  click('Save study goal');
+  await screen.findByRole('link', { name: 'Preview goal changes' });
+  const changed = { ...goal, goalRev: 2, targetRole: 'Backend engineer' };
+  read.mockImplementation(() => Response.json({ plan: { ...plan, goal: changed } }));
+  visit('Preview goal changes');
+  await screen.findByRole('link', { name: 'Review goal edits' });
+  visit('Review goal edits');
+  await screen.findByText('Latest saved study goal');
+  expect(screen.getByText('Backend engineer')).toBeVisible();
+  expect(screen.getByLabelText('Daily study time')).toHaveValue('90');
+  click('Use saved goal');
+  expect(screen.getByLabelText('Target role')).toHaveValue('Backend engineer');
+  expect(preview).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('a failed read can be retried without generating a schedule', async () => {
+  read.mockRejectedValueOnce(new Error('offline'));
+  open();
+  fireEvent.click(await waitForButton('Retry plan'));
+  await screen.findByText('0 of 2 complete');
+  expect(preview).not.toHaveBeenCalled();
+});
+
+test('an expired session clears the open preview and personal data', async () => {
+  await adjust();
+  approve.mockImplementation(() => denied(401, 'AUTHENTICATION_REQUIRED'));
+  click('Confirm plan');
+  await screen.findByText(/Your session ended/);
+  expect(screen.queryByText(goal.targetRole)).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('shows unsupported gaps separately without inventing a completion percentage', async () => {
+  read.mockImplementation(() => Response.json({ plan: { ...plan, days: [{ ...day, scheduledMinutes: 0, tasks: [] }],
+    progress: { completedCount: 0, totalCount: 0, percent: null } } }));
+  open();
+  await screen.findByText('No catalogue exercises');
+  expect(screen.getByText('GraphQL')).toBeVisible();
+  expect(screen.queryByText(/\d+%/)).toBeNull();
+});

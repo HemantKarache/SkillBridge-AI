@@ -1,34 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { CircleCheck, LoaderCircle, Save } from 'lucide-react';
-import { deviceZone, localDay, studyDays } from '../../calendar.js';
+import { Link } from 'react-router';
+import { studyDays } from '../../calendar.js';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Card from '../../components/ui/Card.jsx';
-import TextField from '../../components/ui/TextField.jsx';
-import DailyTime from './DailyTime.jsx';
+import GoalFields, { useToday } from './GoalFields.jsx';
 import { goalErrors, goalPayload } from './goalRules.js';
 import { formatTime } from './studyTime.js';
-
-function TimeZone({ value, error, onChange }) {
-  const [options, setOptions] = useState([]);
-  function suggest() {
-    if (options.length) return;
-    const zones = Intl.supportedValuesOf?.('timeZone') ?? [];
-    setOptions([...new Set([deviceZone(), 'UTC', 'Asia/Kolkata', ...zones])]);
-  }
-  return (
-    <div className="min-w-0">
-      <TextField
-        label="Time zone" value={value} onChange={onChange} error={error}
-        list="goal-zones" placeholder="Asia/Kolkata" onFocus={suggest}
-        spellCheck={false} autoCapitalize="none"
-      />
-      <datalist id="goal-zones">
-        {options.map((name) => <option key={name} value={name} />)}
-      </datalist>
-    </div>
-  );
-}
 
 function Budget({ days, minutes }) {
   return (
@@ -81,23 +60,11 @@ function GoalForm({ editor }) {
   const { phase, values, saved, errors, note, issue } = state;
   const form = useRef(null);
   const focusError = useRef(false);
-  const [, refresh] = useState(0);
   const goal = goalPayload(values, saved.goalRev);
-  const today = localDay(goal.timeZone);
+  const today = useToday(goal.timeZone);
   const days = studyDays(today, goal.deadline);
   const saving = phase === 'saving';
   const expired = today && goal.deadline && goal.deadline < today;
-
-  useEffect(() => {
-    // Recalculate the local calendar after midnight without polling the API.
-    const tick = () => refresh((n) => n + 1);
-    const timer = setInterval(tick, 60_000);
-    window.addEventListener('focus', tick);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('focus', tick);
-    };
-  }, []);
 
   useEffect(() => {
     if (phase !== 'ready' || !focusError.current) return;
@@ -109,7 +76,7 @@ function GoalForm({ editor }) {
     const remaining = { ...errors };
     delete remaining[name];
     if (name === 'timeZone') delete remaining.deadline;
-    edit({ values: { ...values, [name]: value }, errors: remaining });
+    edit({ values: { ...values, [name]: value }, errors: remaining, needsPlan: false });
   }
 
   function submit(event) {
@@ -125,28 +92,18 @@ function GoalForm({ editor }) {
     <form ref={form} aria-label="Edit study goal" method="post" onSubmit={submit} noValidate autoComplete="off">
       <p className="mt-2 text-muted">Choose your target and daily study time. Your deadline counts as a study day.</p>
       <fieldset className="min-w-0" disabled={phase !== 'ready'}>
-        <TextField
-          label="Target role" value={values.targetRole} error={errors.targetRole}
-          placeholder="e.g. Java Developer" onChange={(event) => update('targetRole', event.target.value)}
-        />
-        <div className="grid min-w-0 gap-x-3 min-[551px]:grid-cols-[minmax(168px,1fr)_minmax(0,1.1fr)]">
-          <div className="min-w-0">
-            <TextField
-              label="Deadline" type="date" value={values.deadline} min={today ?? undefined} max="9999-12-31"
-              error={errors.deadline} onChange={(event) => update('deadline', event.target.value)}
-            />
-          </div>
-          <TimeZone value={values.timeZone} error={errors.timeZone} onChange={(event) => update('timeZone', event.target.value)} />
-        </div>
+        <GoalFields values={values} errors={errors} today={today} minutes={goal.dailyMinutes} update={update} />
         {expired && !errors.deadline && (
           <Alert variant="warning" className="mt-3 text-sm">This deadline has passed. Choose a new date before saving.</Alert>
         )}
-        <DailyTime
-          daily={values.dailyMinutes} minutes={goal.dailyMinutes} error={errors.dailyMinutes}
-          changeTime={(value) => update('dailyMinutes', value)}
-        />
         <Budget days={days} minutes={goal.dailyMinutes} />
       </fieldset>
+      {state.needsPlan && dirty && (
+        <Alert variant="warning" className="mt-4 text-sm">
+          Review how these changes affect your approved schedule before saving them.
+          <Link className="block py-2 font-bold underline" to="/plan#review-goal">Preview goal changes</Link>
+        </Alert>
+      )}
       {issue && <Alert variant="error" className="mt-4 text-sm">{issue}</Alert>}
       {phase === 'ready' || saving ? (
         <div className="mt-5 border-t border-divider pt-4">
@@ -156,7 +113,7 @@ function GoalForm({ editor }) {
             ) : 'No study goal saved yet'}
           </div>
           <div className="grid gap-2.5 card:grid-cols-[1fr_auto]">
-            <Button type="submit" disabled={saving || (saved.goalRev > 0 && !dirty)}>
+            <Button type="submit" disabled={saving || state.needsPlan || (saved.goalRev > 0 && !dirty)}>
               {saving ? <LoaderCircle size={17} className="motion-safe:animate-spin" aria-hidden="true" /> : <Save size={17} aria-hidden="true" />}
               {saving ? 'Saving…' : 'Save study goal'}
             </Button>

@@ -1,0 +1,32 @@
+import { useLayoutEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+
+export default function PlanDialog({ title, wide, saving, close, actions, children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    return () => {
+      dialog.close();
+      if (trigger?.isConnected) trigger.focus?.({ preventScroll: true });
+    };
+  }, []);
+
+  return (
+    <dialog ref={ref} aria-labelledby="dialog-title" className={'plan-dialog ' + (wide ? 'max-w-5xl' : 'max-w-lg')}
+      onCancel={(event) => { event.preventDefault(); if (!saving) close(); }}>
+      <div className="flex items-center justify-between gap-3 border-b border-divider px-5 py-3">
+        <h2 id="dialog-title" className="text-xl font-bold tracking-tight">{title}</h2>
+        <button type="button" disabled={saving} onClick={close} aria-label="Close"
+          className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full text-muted hover:bg-summary">
+          <X size={20} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 card:p-6">{children}</div>
+      <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider px-4 py-3 card:px-6">
+        {actions}
+      </div>
+    </dialog>
+  );
+}

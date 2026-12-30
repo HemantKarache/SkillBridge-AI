@@ -15,6 +15,8 @@ function readError() {
 
 function saveError(error) {
   switch (error.code) {
+    case 'PLAN_PREVIEW_REQUIRED':
+      return { needsPlan: true };
     case 'GOAL_CONFLICT':
     case 'INVALID_REVISION':
       return { phase: 'blocked', issue: 'Your study goal changed elsewhere. Review the latest goal before saving again.' };
@@ -33,8 +35,9 @@ function saveError(error) {
 }
 
 export default function useStudyGoal(api, session) {
-  return useSavedEditor(session, {
+  const editor = useSavedEditor(session, {
     read: api.getGoal, write: api.saveGoal, editable, isDirty, readError, saveError,
     success: 'Study goal saved.',
   });
+  return { ...editor, acceptApproved: (goal) => editor.edit({ ...editable(goal), needsPlan: false }) };
 }

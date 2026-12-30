@@ -626,7 +626,7 @@ Run this from `backend/` with [Docker available](#run-the-tests). These 33 cases
 
 ## Study plan API
 
-[Sign in](#student-sessions) and keep the session cookie. For every POST and PUT, send JSON with `Content-Type: application/json` and the current `X-CSRF-TOKEN` header. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanController.java) takes the owner from the session and rejects query strings. Plan responses use `Cache-Control: no-store`. These routes use the existing V3 tables. The React Study plan page still shows a sample.
+[Sign in](#student-sessions) and keep the session cookie. For every POST and PUT, send JSON with `Content-Type: application/json` and the current `X-CSRF-TOKEN` header. The [controller](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanController.java) takes the owner from the session and rejects query strings. Plan responses use `Cache-Control: no-store`. These routes use the existing V3 tables. The [React study plan](../frontend/README.md#use-your-study-plan) uses these routes for signed-in students. Guests can explore a read-only sample.
 
 ### Preview, approve and complete
 

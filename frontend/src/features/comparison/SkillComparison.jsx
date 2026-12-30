@@ -119,6 +119,9 @@ function Results({ comparison }) {
     <>
       <Summary comparison={comparison} />
       {requiredCount > 0 && (
+        <Link className="text-link mb-4" to="/plan">Open my study plan <ArrowRight size={16} aria-hidden="true" /></Link>
+      )}
+      {requiredCount > 0 && (
         <div className="mb-5 grid gap-5 fields:grid-cols-2">
           <Group title="Missing from profile" skills={missingRequired} icon={ListPlus} tone="text-action"
             empty="All required skills are on your profile.">

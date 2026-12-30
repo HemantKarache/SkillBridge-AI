@@ -1,0 +1,37 @@
+@layer components {
+  @media (width <= 650px) {
+    .goal-banner.saved-plan { @apply pb-5; }
+    .goal-banner.saved-plan > div { @apply pb-0; }
+    .goal-banner.saved-plan img {
+      @apply right-0 left-auto h-25 w-[48%];
+      mask-image: linear-gradient(to right, transparent, black 38%), linear-gradient(transparent, black 45%);
+      mask-composite: intersect;
+    }
+    .goal-banner.saved-plan .goal-meta { @apply mb-3; }
+  }
+  html:has(.plan-dialog[open]) { overflow: hidden; }
+  .plan-dialog {
+    @apply m-auto w-[calc(100%-1rem)] rounded-2xl bg-surface text-ink shadow-xl card:w-[calc(100%-3rem)];
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .plan-dialog[open] { @apply flex flex-col; }
+  .plan-dialog::backdrop { background-color: rgb(22 35 64 / 48%); }
+  .plan-dialog .field-label { @apply mt-3.5; }
+  .plan-dialog fieldset > .field-label:first-child { @apply mt-0; }
+  .plan-dialog input[type="date"] { min-height: 3rem; appearance: none; }
+  .plan-dialog input::-webkit-date-and-time-value { text-align: left; }
+  .plan-dialog fieldset { container-type: inline-size; }
+  .plan-dialog .goal-dates { grid-template-columns: minmax(0, 1fr); }
+  @container (min-width: 365px) {
+    .plan-dialog .goal-dates { grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); }
+  }
+}
+
+@layer utilities {
+  @container (max-width: 364px) {
+    .plan-dialog [role="group"] button { @apply px-0.5 text-[0.84rem]; }
+  }
+  @container (max-width: 289px) {
+    .plan-dialog [role="group"] { @apply grid-cols-2; }
+  }
+}

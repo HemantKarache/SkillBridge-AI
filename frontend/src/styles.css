@@ -3,6 +3,7 @@
 @import "./styles/controls.css";
 @import "./app/App.css";
 @import "./features/preview/preview.css";
+@import "./features/plan/plan.css";
 
 @font-face {
   font-family: "DM Sans";
