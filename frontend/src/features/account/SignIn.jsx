@@ -44,6 +44,9 @@ export default function SignIn({ session }) {
     <>
       <form method="post" noValidate onSubmit={submit} aria-labelledby="login-heading">
         <h1 id="login-heading" tabIndex={-1}>Sign in</h1>
+        {session.notice === 'signedOut' && (
+          <Alert className="mt-2 text-sm font-bold">You’re signed out.</Alert>
+        )}
         <p className="mt-2 text-pretty text-muted">Use the email and password you registered with.</p>
         <TextField
           name="email" label="Email address" type="email" autoComplete="username"
