@@ -1,4 +1,6 @@
 @layer components {
+  .goal-dates { @apply min-[551px]:grid-cols-[minmax(168px,1fr)_minmax(0,1.1fr)]; }
+
   .field-label {
     @apply block mt-5.5 mb-1.75 font-bold text-label;
   }

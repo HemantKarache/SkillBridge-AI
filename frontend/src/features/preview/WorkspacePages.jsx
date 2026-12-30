@@ -89,8 +89,8 @@ export function Overview({ signedIn }) {
             <span><CalendarDays size={16} aria-hidden="true" /> By {days[2].date}</span>
             <span><Clock3 size={16} aria-hidden="true" /> {job.minutes} min / day</span>
           </div>
-          <Link className="button button-primary w-fit px-4" to="/plan">
-            <BookOpen size={17} aria-hidden="true" /> View study plan
+          <Link className="button button-primary w-fit px-4" to={signedIn ? '/plan/sample' : '/plan'}>
+            <BookOpen size={17} aria-hidden="true" /> {signedIn ? 'View sample plan' : 'View study plan'}
           </Link>
         </div>
       </section>
@@ -111,7 +111,7 @@ export function Overview({ signedIn }) {
       <p className="preview-note">
         This example uses a three-day plan.{' '}
         {signedIn ? (
-          <><GoalLink className="mr-5" /><Link to="/gaps">View my skill gaps</Link></>
+          <><Link className="mr-5" to="/plan">View my study plan</Link><GoalLink className="mr-5" /><Link to="/gaps">View my skill gaps</Link></>
         ) : <Link to="/profile">Try your own weekly goal</Link>}
       </p>
     </>
@@ -126,7 +126,7 @@ export function StudyPlan({ signedIn }) {
       <div className="plan-days">
         {days.map((day) => <DayPanel key={day.date} day={day} />)}
       </div>
-      {signedIn ? <GoalLink className="text-link mt-5" /> : (
+      {signedIn ? <Link className="text-link mt-5" to="/plan">View my study plan</Link> : (
         <Link to="/profile" className="text-link mt-5">Plan your own week <ArrowRight size={16} aria-hidden="true" /></Link>
       )}
     </>

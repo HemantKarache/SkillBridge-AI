@@ -9,6 +9,7 @@ import useSession from '../features/account/useSession.js';
 import SkillComparison from '../features/comparison/SkillComparison.jsx';
 import useConfirmedJob from '../features/jobs/useConfirmedJob.js';
 import JobDraft from '../features/jobs/JobDraft.jsx';
+import PersonalPlan from '../features/plan/PersonalPlan.jsx';
 import Profile from '../features/profile/Profile.jsx';
 import useStudyGoal from '../features/profile/useStudyGoal.js';
 import useStudentProfile from '../features/profile/useStudentProfile.js';
@@ -51,20 +52,24 @@ export default function App() {
 function Screens({ session, api }) {
   // A new identity gets a fresh draft, including after a sign-out or expiry.
   const [draft, setDraft] = useState(null);
+  const [planSaving, setPlanSaving] = useState(false);
   const job = useConfirmedJob(api, session);
   const profile = useStudentProfile(api, session);
   const goal = useStudyGoal(api, session);
   const signedIn = session.phase === 'active';
-  const workspace = {
-    ...session,
-    saving: [profile, goal, job].some((editor) => editor.state.phase === 'saving') || job.state.draft?.finding,
-  };
+  const editorSaving = [profile, goal, job].some((editor) => editor.state.phase === 'saving');
+  const workspace = { ...session, saving: planSaving || editorSaving || job.state.draft?.finding };
 
   return (
     <Routes>
       <Route element={<WorkspaceLayout session={workspace} />}>
         <Route index element={<Overview signedIn={signedIn} />} />
-        <Route path="plan" element={<StudyPlan signedIn={signedIn} />} />
+        <Route path="plan" element={signedIn || session.phase === 'checking'
+          ? <PersonalPlan api={api} session={session} goalEditor={goal}
+              dirty={profile.dirty || job.dirty} waiting={editorSaving} saving={planSaving} setSaving={setPlanSaving} />
+          : <StudyPlan />
+        } />
+        <Route path="plan/sample" element={<StudyPlan signedIn={signedIn} />} />
         <Route path="gaps" element={signedIn || session.phase === 'checking'
           ? <SkillComparison api={api} session={session} dirty={profile.dirty || job.dirty}
               saving={profile.state.phase === 'saving' || job.state.phase === 'saving'} />
