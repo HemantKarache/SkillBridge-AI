@@ -9,6 +9,7 @@ import useSession from '../features/account/useSession.js';
 import SkillComparison from '../features/comparison/SkillComparison.jsx';
 import useConfirmedJob from '../features/jobs/useConfirmedJob.js';
 import JobDraft from '../features/jobs/JobDraft.jsx';
+import PersonalOverview from '../features/overview/PersonalOverview.jsx';
 import PersonalPlan from '../features/plan/PersonalPlan.jsx';
 import Profile from '../features/profile/Profile.jsx';
 import useStudyGoal from '../features/profile/useStudyGoal.js';
@@ -58,15 +59,22 @@ function Screens({ session, api }) {
   const goal = useStudyGoal(api, session);
   const signedIn = session.phase === 'active';
   const editorSaving = [profile, goal, job].some((editor) => editor.state.phase === 'saving');
+  const planProps = {
+    api, session, goalEditor: goal, dirty: profile.dirty || job.dirty,
+    waiting: editorSaving, saving: planSaving, setSaving: setPlanSaving,
+  };
   const workspace = { ...session, saving: planSaving || editorSaving || job.state.draft?.finding };
 
   return (
     <Routes>
       <Route element={<WorkspaceLayout session={workspace} />}>
-        <Route index element={<Overview signedIn={signedIn} />} />
+        <Route index element={signedIn || session.phase === 'checking'
+          ? <PersonalOverview {...planProps} />
+          : <Overview />
+        } />
+        <Route path="overview/sample" element={<Overview signedIn={signedIn} />} />
         <Route path="plan" element={signedIn || session.phase === 'checking'
-          ? <PersonalPlan api={api} session={session} goalEditor={goal}
-              dirty={profile.dirty || job.dirty} waiting={editorSaving} saving={planSaving} setSaving={setPlanSaving} />
+          ? <PersonalPlan {...planProps} />
           : <StudyPlan />
         } />
         <Route path="plan/sample" element={<StudyPlan signedIn={signedIn} />} />

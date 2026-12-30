@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App.jsx';
+import { emptyOverview } from './overviewExample.js';
 
 const posting = 'React.js, React and SQL';
 const matches = [{ name: 'React', start: 0, end: 8 }, { name: 'SQL', start: 20, end: 23 }];
@@ -35,6 +36,7 @@ beforeEach(() => {
     if (path === '/api/csrf') return csrf();
     if (path === '/api/me/job') return (options.method === 'GET' ? read : confirm)(options);
     if (path === '/api/me/job/suggestions') return suggest(options);
+    if (options.method === 'GET') return emptyOverview(path);
     throw new Error('Unexpected request');
   });
 });
@@ -188,6 +190,8 @@ test('keeps a draft separate from the job used in the sample coverage', async ()
   await review();
   change(category('SQL'), 'Required');
   fireEvent.click(screen.getByRole('link', { name: /^Overview/ }));
+  expect(screen.getByText(/Overview uses saved information/)).toBeVisible();
+  fireEvent.click(screen.getByRole('link', { name: 'View sample overview' }));
   fireEvent.click(screen.getByRole('link', { name: 'Review sample gaps' }));
   const example = screen.getByRole('link', { name: 'Review target job' });
   expect(example).toHaveAttribute('href', '/job/sample');

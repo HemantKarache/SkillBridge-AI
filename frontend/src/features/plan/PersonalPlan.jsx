@@ -1,57 +1,36 @@
-import { ArrowRight, CalendarDays, CalendarPlus, Clock3, Globe, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, CalendarPlus, SlidersHorizontal } from 'lucide-react';
 import { Link } from 'react-router';
-import bridge from '../../assets/bridge.svg';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-import { dateLabel, ExerciseDialog, History, Schedule } from './Exercises.jsx';
+import { GoalBanner, ReviewNotice } from './PlanSummary.jsx';
+import { ExerciseDialog, History, Schedule } from './Exercises.jsx';
 import PlanReview from './PlanReview.jsx';
 import usePlan from './usePlan.js';
 
-const changes = {
-  SKILLS_CHANGED: 'Your saved skills changed.',
-  JOB_CHANGED: 'Your job requirements changed.',
-  GOAL_CHANGED: 'Your goal changed.',
-  CATALOGUE_CHANGED: 'The exercise catalogue changed.',
-  DEADLINE_PASSED: 'Your deadline has passed. Choose a new deadline to reschedule.',
-  MISSED_TASKS: 'You have missed exercises.',
-  OVER_BUDGET: 'Today’s exercises exceed your remaining time.',
-  PREREQUISITE_COMPLETED: 'A completed prerequisite may unlock more work.',
-};
-
 function Banner({ goal, plan, review }) {
   return (
-    <section className={plan ? 'goal-banner saved-plan' : 'goal-banner'}>
-      <img src={bridge} alt="" width="720" height="270" />
-      <div>
-        <p className="eyebrow">{plan ? 'Approved schedule' : 'Get started'}</p>
-        <h2 className="wrap-anywhere">{goal.goalRev ? <bdi>{goal.targetRole}</bdi> : 'Set your study goal'}</h2>
-        {goal.goalRev ? (
-          <>
-            <div className="goal-meta">
-              <span><CalendarDays size={16} aria-hidden="true" /> By {dateLabel(goal.deadline)}</span>
-              <span><Clock3 size={16} aria-hidden="true" /> {goal.dailyMinutes} min / day</span>
-              <span className="min-w-0 wrap-anywhere"><Globe size={16} aria-hidden="true" /> {goal.timeZone}</span>
-            </div>
-            {plan && plan.progress.totalCount > 0 && (
-              <p className="mb-4 text-sm font-bold text-banner-ink split:hidden">
-                {plan.progress.completedCount} of {plan.progress.totalCount} exercises complete
-              </p>
-            )}
-            {!plan && <p className="mb-4 max-w-[42ch] text-banner-ink">Preview exercises for the required skills missing from your profile. Confirm the schedule when it fits.</p>}
-            <Button className="w-fit px-4" onClick={review}>
-              {plan ? <SlidersHorizontal size={17} aria-hidden="true" /> : <CalendarPlus size={17} aria-hidden="true" />}
-              {plan ? 'Adjust plan' : 'Preview my plan'}
-            </Button>
-          </>
-        ) : (
-          <>
-            <p className="mt-2 mb-5 text-banner-ink">Save your target role, deadline and daily study time to start planning.</p>
-            <Link className="button button-primary w-fit px-4" to="/profile#study-goal">Set up study goal <ArrowRight size={17} aria-hidden="true" /></Link>
-          </>
-        )}
-      </div>
-    </section>
+    <GoalBanner goal={goal} label={plan ? 'Approved schedule' : 'Get started'} compact={Boolean(plan)}>
+      {goal.goalRev ? (
+        <>
+          {plan && plan.progress.totalCount > 0 && (
+            <p className="mb-4 text-sm font-bold text-banner-ink split:hidden">
+              {plan.progress.completedCount} of {plan.progress.totalCount} exercises complete
+            </p>
+          )}
+          {!plan && <p className="mb-4 max-w-[42ch] text-banner-ink">Preview exercises for the required skills missing from your profile. Confirm the schedule when it fits.</p>}
+          <Button className="w-fit px-4" onClick={review}>
+            {plan ? <SlidersHorizontal size={17} aria-hidden="true" /> : <CalendarPlus size={17} aria-hidden="true" />}
+            {plan ? 'Adjust plan' : 'Preview my plan'}
+          </Button>
+        </>
+      ) : (
+        <>
+          <p className="mt-2 mb-5 text-banner-ink">Save your target role, deadline and daily study time to start planning.</p>
+          <Link className="button button-primary w-fit px-4" to="/profile#study-goal">Set up study goal <ArrowRight size={17} aria-hidden="true" /></Link>
+        </>
+      )}
+    </GoalBanner>
   );
 }
 
@@ -108,12 +87,9 @@ export default function PersonalPlan(props) {
             <Banner goal={data.goal} plan={plan} review={() => open({ review: true })} />
             {plan ? (
               <>
-                {plan.reviewReasons.length > 0 && (
-                  <Alert variant="warning" className="mb-5 text-sm">
-                    {plan.reviewReasons.map((key) => changes[key] ?? 'Your plan needs review.').join(' ')}{' '}
-                    <button type="button" className="cursor-pointer font-bold underline" onClick={() => open({ review: true })}>Review schedule</button>
-                  </Alert>
-                )}
+                <ReviewNotice plan={plan}>
+                  <button type="button" className="cursor-pointer font-bold underline" onClick={() => open({ review: true })}>Review schedule</button>
+                </ReviewNotice>
                 <div className="overview-panels items-start">
                   <Schedule plan={plan} open={open} />
                   <div className="grid min-w-0 gap-4">

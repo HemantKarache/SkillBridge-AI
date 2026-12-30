@@ -1,48 +1,10 @@
-import { useEffect, useState } from 'react';
 import { ArrowRight, CircleCheck, ListPlus, Star } from 'lucide-react';
 import { Link } from 'react-router';
 import bridge from '../../assets/bridge.svg';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-
-function useComparison(api, { studentId, invalidate }, saving) {
-  const [result, setResult] = useState(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!studentId || saving) return;
-    let pending;
-    async function refresh(event) {
-      if (event && (document.hidden || (event.type === 'pageshow' && !event.persisted))) return;
-      pending?.abort();
-      pending = new AbortController();
-      const { signal } = pending;
-      setResult(null);
-      try {
-        const comparison = await api.getSkillGap(signal, studentId);
-        if (!signal.aborted) setResult({ comparison });
-      } catch (error) {
-        if (signal.aborted) return;
-        if (error.status === 401 || error.code === 'SESSION_CHANGED') return invalidate(error.code);
-        setResult({ failed: true });
-      }
-    }
-
-    void refresh();
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
-    document.addEventListener('visibilitychange', refresh);
-    return () => {
-      pending?.abort();
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
-      document.removeEventListener('visibilitychange', refresh);
-    };
-  }, [api, studentId, invalidate, saving, attempt]);
-
-  return { result, retry: () => setAttempt((value) => value + 1) };
-}
+import useComparison from './useComparison.js';
 
 function Summary({ comparison }) {
   const { coveragePercent, matchedCount, requiredCount, preferred } = comparison;

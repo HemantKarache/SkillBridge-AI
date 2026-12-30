@@ -18,7 +18,7 @@ function recovery(error, approving) {
     : 'We couldn’t confirm completion. Check your completed exercises before trying again.';
 }
 
-export default function usePlan({ api, session, goalEditor, waiting, saving, setSaving }) {
+export default function usePlan({ api, session, goalEditor, waiting, saving, setSaving, autoReview = true }) {
   const { studentId, invalidate } = session;
   const { hash } = useLocation();
   const [data, setData] = useState(null);
@@ -28,7 +28,7 @@ export default function usePlan({ api, session, goalEditor, waiting, saving, set
   const writing = useRef(false);
   const mounted = useRef(false);
   const firstVisit = useRef(true);
-  const draftRevision = hash === '#review-goal' && goalEditor.dirty && goalEditor.state.needsPlan
+  const draftRevision = autoReview && hash === '#review-goal' && goalEditor.dirty && goalEditor.state.needsPlan
     ? goalEditor.state.saved.goalRev : null;
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const close = () => setDialog(null);
@@ -51,7 +51,7 @@ export default function usePlan({ api, session, goalEditor, waiting, saving, set
         const goal = plan?.goal ?? await api.getGoal(signal, studentId);
         if (signal.aborted) return;
         setData({ plan, goal });
-        if (firstVisit.current) {
+        if (autoReview && firstVisit.current) {
           firstVisit.current = false;
           if (draftRevision !== null && plan) {
             if (draftRevision === goal.goalRev) setDialog({ review: true, useDraft: true });
@@ -64,17 +64,17 @@ export default function usePlan({ api, session, goalEditor, waiting, saving, set
     }
     void load();
     return () => controller.abort();
-  }, [api, studentId, invalidate, waiting, saving, attempt, draftRevision]);
+  }, [api, studentId, invalidate, waiting, saving, attempt, draftRevision, autoReview]);
 
   // A second tab can change the goal between the profile save and the plan read.
   // Preserve this tab's edits and use the profile's existing comparison flow.
   const { state: draft, edit } = goalEditor;
   const latest = data?.goal;
   useEffect(() => {
-    if (!saving && !waiting && latest && draft.needsPlan && draft.saved.goalRev !== latest.goalRev) {
+    if (autoReview && !saving && !waiting && latest && draft.needsPlan && draft.saved.goalRev !== latest.goalRev) {
       edit({ phase: 'compare', latest, needsPlan: false });
     }
-  }, [latest, draft.needsPlan, draft.saved, edit, saving, waiting]);
+  }, [latest, draft.needsPlan, draft.saved, edit, saving, waiting, autoReview]);
 
   const zone = data?.goal?.timeZone;
   useEffect(() => {

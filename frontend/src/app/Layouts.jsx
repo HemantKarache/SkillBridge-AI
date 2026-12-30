@@ -2,7 +2,7 @@ import {
   ArrowLeft, BriefcaseBusiness, ChartNoAxesColumn,
   LayoutDashboard, ListChecks, UserRound,
 } from 'lucide-react';
-import { Link, NavLink, Outlet } from 'react-router';
+import { Link, NavLink, Outlet, useMatch } from 'react-router';
 import bridge from '../assets/bridge.svg';
 import { SessionActions, SessionNotice } from '../features/account/SessionUI.jsx';
 import Card from '../components/ui/Card.jsx';
@@ -25,6 +25,7 @@ function Brand() {
 }
 
 export function WorkspaceLayout({ session }) {
+  const sampleOverview = useMatch('/overview/sample');
   return (
     <div className="workspace">
       <a className="skip-link" href="#content">Skip to content</a>
@@ -32,13 +33,17 @@ export function WorkspaceLayout({ session }) {
         <Brand />
         <p className="nav-label eyebrow">Workspace</p>
         <nav aria-label="Workspace" className="destinations">
-          {destinations.map(({ path, label, short, icon: Icon }) => (
-            <NavLink key={path} to={path} end={path === '/'} className="destination">
-              <Icon size={21} aria-hidden="true" />
-              <span className="hidden wide:inline">{label}</span>
-              <span className="wide:hidden">{short}</span>
-            </NavLink>
-          ))}
+          {destinations.map(({ path, label, short, icon: Icon }) => {
+            const sample = path === '/' && sampleOverview;
+            const Destination = sample ? Link : NavLink;
+            return (
+              <Destination key={path} to={path} className="destination" aria-current={sample ? 'page' : undefined}>
+                <Icon size={21} aria-hidden="true" />
+                <span className="hidden wide:inline">{label}</span>
+                <span className="wide:hidden">{short}</span>
+              </Destination>
+            );
+          })}
         </nav>
         <SessionActions session={session} />
       </header>

@@ -111,7 +111,12 @@ export function Overview({ signedIn }) {
       <p className="preview-note">
         This example uses a three-day plan.{' '}
         {signedIn ? (
-          <><Link className="mr-5" to="/plan">View my study plan</Link><GoalLink className="mr-5" /><Link to="/gaps">View my skill gaps</Link></>
+          <>
+            <Link className="mr-5" to="/">Back to my overview</Link>
+            <Link className="mr-5" to="/plan">View my study plan</Link>
+            <GoalLink className="mr-5" />
+            <Link to="/gaps">View my skill gaps</Link>
+          </>
         ) : <Link to="/profile">Try your own weekly goal</Link>}
       </p>
     </>

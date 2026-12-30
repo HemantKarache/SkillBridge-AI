@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import App from '../src/app/App.jsx';
+import { emptyOverview } from './overviewExample.js';
 
 const none = {
   matchedRequired: [], missingRequired: [], preferred: [],
@@ -35,6 +36,7 @@ beforeEach(() => {
       return Response.json({ description: 'A saved posting', jobRev: 1,
         skills: [{ name: 'GraphQL', importance: 'REQUIRED', start: null, end: null }] });
     }
+    if (options.method === 'GET') return emptyOverview(path);
     throw new Error('Unexpected request');
   });
 });
@@ -107,7 +109,7 @@ test('does not invent missing or preferred skills at full coverage', async () =>
 });
 
 test('keeps the sample and its job linked separately from the student comparison', async () => {
-  open('/');
+  open('/overview/sample');
   await screen.findByText('Sample progress');
   expect(link('Review sample gaps')).toHaveAttribute('href', '/gaps/sample');
   visit('Review sample gaps');
@@ -152,9 +154,11 @@ test('cancels a comparison on navigation and loads fresh data on return', async 
   await waitFor(() => expect(gap).toHaveBeenCalledOnce());
   visit(/^Overview/);
   expect(gap.mock.calls[0][0].signal.aborted).toBe(true);
-  visit(/^Skill gaps/);
   await screen.findByText('67%');
-  expect(gap).toHaveBeenCalledTimes(2);
+  visit(/^Skill gaps/);
+  expect(gap.mock.calls[1][0].signal.aborted).toBe(true);
+  await screen.findByText('67%');
+  expect(gap).toHaveBeenCalledTimes(3);
 });
 
 test('clears personal coverage after session expiry', async () => {
@@ -193,8 +197,9 @@ test('uses the confirmed job while a draft is open and keeps that draft intact',
 test('waits for a pending profile save before reading coverage', async () => {
   let finish;
   save.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
-  open('/profile');
-  const input = await screen.findByRole('textbox', { name: 'Skill name' });
+  // Finish the initial session and profile reads before simulating a pending save.
+  await act(async () => open('/profile'));
+  const input = screen.getByRole('textbox', { name: 'Skill name' });
   fireEvent.change(input, { target: { value: 'React.js' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
   await waitFor(() => expect(save).toHaveBeenCalledOnce());
