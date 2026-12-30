@@ -7,6 +7,10 @@ import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
+import ch.qos.logback.core.read.ListAppender;
 import io.github.hemantkarache.skillbridge.identity.Account;
 import io.github.hemantkarache.skillbridge.identity.AccountRepository;
 import io.github.hemantkarache.skillbridge.identity.DuplicateEmailException;
@@ -15,6 +19,7 @@ import io.github.hemantkarache.skillbridge.profile.ProfileService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -50,16 +55,22 @@ class StudentRegistrationServiceTest {
 	@Autowired
 	private JdbcTemplate jdbc;
 
+	private final Logger root = (Logger) LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME);
+	private final ListAppender<ILoggingEvent> log = new ListAppender<>();
 	private String email;
 
 	@BeforeEach
 	void requireTestDatabase() {
 		assertThat(jdbc.queryForObject("SELECT DATABASE()", String.class)).isEqualTo("skillbridge_test");
 		email = UUID.randomUUID() + "@example.test";
+		log.start();
+		root.addAppender(log);
 	}
 
 	@AfterEach
 	void removeTestStudent() {
+		root.detachAppender(log);
+		log.stop();
 		if (email == null) {
 			return;
 		}
@@ -101,6 +112,7 @@ class StudentRegistrationServiceTest {
 
 		assertThat(studentId()).isEqualTo(id);
 		assertTrue(before.equals(storedHash()), "The original password hash changed");
+		assertPrivateDuplicateLog();
 		assertThat(jdbc.queryForObject("SELECT education FROM profiles WHERE student_id = ? AND profile_rev = 1",
 				String.class, id)).isEqualTo("Computer Engineering");
 	}
@@ -147,7 +159,24 @@ class StudentRegistrationServiceTest {
 			assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM profiles WHERE student_id = ?",
 					Integer.class, studentId())).isOne();
 			assertTrue(encoder.matches(firstWon ? SAMPLE : OTHER, storedHash()));
+			assertPrivateDuplicateLog();
 		}
+	}
+
+	private void assertPrivateDuplicateLog() {
+		boolean sawCode = false;
+		for (ILoggingEvent event : log.list) {
+			String text = event.getFormattedMessage();
+			if (event.getThrowableProxy() != null) {
+				text += ThrowableProxyUtil.asString(event.getThrowableProxy());
+			}
+			// A failed assertion must not echo the sensitive log record into the test report.
+			assertFalse(text.toLowerCase(Locale.ROOT).contains(email), "Email in registration log");
+			assertFalse(text.contains(SAMPLE.strip()) || text.contains(OTHER) || text.contains("$argon2id$"),
+					"Credential in registration log");
+			sawCode |= text.contains("1062") && text.contains("23000");
+		}
+		assertTrue(sawCode, "Expected the duplicate error code and SQL state to remain visible");
 	}
 
 	private boolean tryRegister(CyclicBarrier start, String input, String password) throws Exception {
