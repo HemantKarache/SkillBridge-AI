@@ -67,15 +67,17 @@ Expect HTTP 200 with this response body.
 
 `UP` means the API can respond to a request. This endpoint does not check MySQL. Unlisted paths such as `GET /` return 404. Press **Ctrl+C** in the server terminal to stop it.
 
-## Planned first release
+## First release scope
 
-| Milestone | What a student will be able to do |
+The [release verification report](docs/SkillBridge-AI-Release-Verification.md) records the 14 acceptance scenarios, six quality checks, preview timings and remaining verification work for PR #34.
+
+| Milestone | What a student can do |
 | --- | --- |
 | V1 · Profile | Sign in and return to saved skills, a target role, a deadline and a daily study budget. |
 | V2 · Comparison | Paste one job description, correct suggested skills and confirm which are required or preferred. Compare them with saved skills. |
 | V3 · Study plan | Schedule prerequisites first, track completed work and approve a revised plan after missing a session. |
 
-The first release will use a reviewed skill catalogue and scheduling rules that work without a paid AI service. Résumé analysis and AI mock interviews are later goals.
+The first release uses a reviewed skill catalogue and scheduling rules that work without a paid AI service. Résumé analysis and AI mock interviews are later goals.
 
 ## Technical design
 
