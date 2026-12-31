@@ -1,15 +1,29 @@
 # SkillBridge AI · First release verification
 
-**31 December 2026 · V1–V3 · Review baseline `4680843` (PR #34)**
+**31 December 2026 · V1–V3 · Ready for first-release review**
 
-All 14 [acceptance scenarios](SkillBridge-AI-SRS.md#5-acceptance-criteria) passed in the checks below. The six quality checks ran with the limits described here. The main student workflow worked at both target widths. All 20 measured previews met the two-second target.
+The profile, skill comparison and study plan workflows meet the [review criteria](SkillBridge-AI-SRS.md#7-decisions-to-review-before-implementation). All 14 [acceptance scenarios](SkillBridge-AI-SRS.md#5-acceptance-criteria) passed in the integration checks. All six quality checks ran. The earlier preview error remains unexplained. See [limitations and follow-up](#limitations-and-follow-up).
+
+## Verification on main
+
+At `808a538` (PR #35), **649 automated tests passed** on macOS. This total counts 370 backend tests and 279 frontend tests. The second JDK run repeats the backend suite.
+
+| Check | Result | Duration |
+| --- | --- | --- |
+| Maven 3.10.2 on JDK 21.0.2 | 370 tests across 40 classes, zero failures, errors or skips. Spring Boot packaged the executable JAR. | 1 min 3 s |
+| Maven 3.10.2 on JDK 27 | The same 370 tests passed. Compilation targeted Java 21 and packaging succeeded. | 1 min 10 s |
+| Vitest 4.1.12 on Node.js 24.15.0 | 279 tests across 18 files passed with one worker. | 44.29 s |
+| Vite 7.3.8 | Production build succeeded with 2,311 modules transformed. | 1.39 s |
+
+Both [backend builds](../README.md#build-and-test) used `./mvnw -ntp clean verify` and started four temporary MySQL containers each. Each run completed despite HTTP 401 responses from two metadata feeds and warnings about dynamic Java agent loading. The [frontend checks](../frontend/README.md#run-the-tests) used `npm test -- --maxWorkers=1` followed by `npm run build`. Vite ignored dependency-level `use client` directives from React Router and Lucide.
 
 ## What was tested
 
-- **Source.** The merged history includes `5ab05be`. The local verification copy was reconstructed from project patches. Its frontend Git tree matched the tested branch tree `95ad489f4439c7709dd3afc400450dc2df87f808`. The complete backend tree was not compared with the GitHub merge.
-- **Frontend.** Vitest passed 279 tests in 18 files with one worker. Vite 7.3.8 built the production assets, including `index-DFD-3zxq.js`. The pre-merge macOS run also passed 279 tests and built the same named assets. Vite ignored dependency-level `use client` directives from React Router and Lucide.
-- **Integration.** Playwright drove Chromium and sent API requests through Vite using fictional accounts. A separate Spring Boot 4.2.1 launcher ran the compiled application modules with OpenJDK 21 and an isolated MySQL 8.4.13 database. Flyway validated migrations V1–V3. Test fixtures supplied a controlled clock and, for two checks, temporary catalogues.
-- **Reference case.** The [Java internship example](SkillBridge-AI-SRS.md#6-reference-scenario-for-the-first-demo) used 30 December 2026 through 1 January 2027 in `Asia/Kolkata`. The initial schedule allocated 120, 120 and 60 minutes. Completing day one gave **40% plan progress** while skill coverage stayed at **50%**.
+PR #35 changed documentation only. The acceptance scenarios and preview timings below come from the earlier checks against a reconstruction of `4680843` (PR #34). The frontend tree matched `95ad489f4439c7709dd3afc400450dc2df87f808` and the Vite output included `index-DFD-3zxq.js` in both environments. The complete reconstructed backend tree was not compared with the merge.
+
+Playwright drove Chromium and sent API requests through Vite using fictional accounts. A separate Spring Boot 4.2.1 launcher ran the compiled application modules with OpenJDK 21 and an isolated MySQL 8.4.13 database. Flyway validated migrations V1–V3. Test fixtures supplied a controlled clock and, for two checks, temporary catalogues.
+
+The [Java internship example](SkillBridge-AI-SRS.md#6-reference-scenario-for-the-first-demo) used 30 December 2026 through 1 January 2027 in `Asia/Kolkata`. The initial schedule allocated 120, 120 and 60 minutes. Completing day one gave **40% plan progress** while skill coverage stayed at **50%**.
 
 ## Acceptance results
 
@@ -47,6 +61,12 @@ The keyboard walkthrough visited 17 states at each width (375 × 812 and 1,280 �
 
 Deferring an exercise moved focus to **Include**. Including it returned focus to **Defer**. Moving to **Cancel** before the response arrived kept focus there. Escape closed the dialog without saving and returned focus to **Adjust plan**. Each of the five exercise disclosures had a distinct accessible name.
 
+### Safari and VoiceOver on macOS
+
+The tester confirmed that VoiceOver announced all six sign-in controls. The tester also reported completing the [keyboard and screen reader walkthrough](../frontend/README.md#check-keyboard-and-screen-reader-access-nfr-04) for sign-in errors, the skip link, schedule review, deferral and inclusion, focus during recalculation and invalid study time.
+
+No issues were reported during these steps. Exact spoken messages and repetition counts were not recorded for each interaction. The viewport measurements above apply to Chromium.
+
 ### Preview timing
 
 **Median 312.6 ms · 95th percentile 381.4 ms · Slowest 391.6 ms.** The 95th percentile uses the 19th fastest of 20 runs.
@@ -70,6 +90,4 @@ Deferring an exercise moved focus to **Include**. Including it returned focus to
 ## Limitations and follow-up
 
 - **Earlier preview failure.** A local development session returned HTTP 500 for `POST /api/me/plan/preview`. The original server exception was unavailable. A separate test across midnight in Kolkata reproduced the one-missed-exercise scenario with React and GraphQL. Preview, defer and include returned 200 at both widths. Escape preserved the approved plan. If the failure recurs, capture the server exception and timestamp with private values removed.
-- **Backend build.** The integration checks used a separate test launcher. Run the [full Maven verification](../README.md#build-and-test) with JDK 21 and Docker on the merged checkout for a packaging and Testcontainers result. Stop any running development API before cleaning its build directory. The [frontend test instructions](../frontend/README.md#run-the-tests) cover the separate React suite.
-- **Assistive technology.** The Chromium checks inspect focus and accessible names. To verify spoken feedback, use the [Safari and VoiceOver walkthrough](../frontend/README.md#check-keyboard-and-screen-reader-access-nfr-04) and record any missing or repeated announcements.
 - **Test fixtures.** The controlled clock, synthetic catalogues and browser measurement scripts ran outside the repository. The documented procedure describes how to recreate those conditions. The default catalogue contains 27 exercises.

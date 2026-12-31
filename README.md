@@ -69,7 +69,7 @@ Expect HTTP 200 with this response body.
 
 ## First release scope
 
-The [release verification report](docs/SkillBridge-AI-Release-Verification.md) records the 14 acceptance scenarios, six quality checks, preview timings and remaining verification work for PR #34.
+The [release verification report](docs/SkillBridge-AI-Release-Verification.md) covers the 14 acceptance scenarios, six quality checks, automated test results, Safari walkthrough and known limitations.
 
 | Milestone | What a student can do |
 | --- | --- |
