@@ -179,15 +179,28 @@ function ProposedRow({ task, reason, move, deferred, toggle }) {
         {move && <p className="mt-1 text-action">Moved from {dateLabel(move.from)}</p>}
         {reason && <p className="mt-1 text-warning">{reason}</p>}
         <details className="mt-1 text-muted">
-          <summary className="cursor-pointer font-bold">Exercise details</summary>
+          <summary className="cursor-pointer font-bold">
+            Exercise details<span className="sr-only"> for {task.title}</span>
+          </summary>
           <p className="mt-2">{task.whySelected}</p>
           <p className="mt-2"><strong>Check your work. </strong>{task.completionCheck}</p>
         </details>
       </div>
-      <button type="button" className="text-link px-1" aria-label={(deferred ? 'Include ' : 'Defer ') + task.title}
+      <button type="button" className="text-link px-1" data-task-id={task.taskId}
+        aria-label={(deferred ? 'Include ' : 'Defer ') + task.title}
         onClick={() => toggle(task.taskId)}>{deferred ? 'Include' : 'Defer'}</button>
     </li>
   );
+}
+
+export function scheduleSummary(plan) {
+  const count = pending(plan).length;
+  if (!count) {
+    if (plan.completed.length) return 'No exercises left to schedule';
+    return plan.gapsWithoutExercises.length ? 'No catalogue exercises for these gaps' : 'No required skills missing';
+  }
+  const fit = count - plan.unscheduled.length;
+  return fit + ' of ' + count + (count === 1 ? ' remaining exercise fits' : ' remaining exercises fit');
 }
 
 export function ProposedSchedule({ proposal, toggle }) {
@@ -195,13 +208,6 @@ export function ProposedSchedule({ proposal, toggle }) {
   const tasks = new Map(pending(plan).map((task) => [task.taskId, task]));
   return (
     <div className="grid gap-3 text-sm">
-      <p role="status" className="font-bold">
-        {tasks.size ? (tasks.size - plan.unscheduled.length) + ' of ' + tasks.size +
-          (tasks.size === 1 ? ' remaining exercise fits' : ' remaining exercises fit')
-          : plan.completed.length ? 'No exercises left to schedule'
-            : plan.gapsWithoutExercises.length ? 'No catalogue exercises for these gaps' : 'No required skills missing'}
-        {plan.completed.length > 0 && ' · ' + plan.completed.length + ' completed'}
-      </p>
       {plan.minutesUsedToday > 0 && <p>{plan.minutesUsedToday} min already used today.</p>}
       {plan.unscheduled.length > 0 && (
         <section className="rounded-panel border border-divider px-4">

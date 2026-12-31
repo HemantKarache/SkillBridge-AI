@@ -24,7 +24,8 @@
     @apply bg-canvas font-sans text-base text-ink;
   }
 
-  :focus-visible {
+  /* The date picker button can hold focus inside the native control. */
+  :focus-visible, input[type="date"]:focus-within {
     outline: 3px solid var(--color-action);
     outline-offset: 3px;
   }

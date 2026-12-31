@@ -83,7 +83,7 @@ test('adds skills by keyboard, merges aliases and includes a final typed name on
   expect(save).not.toHaveBeenCalled();
   change(skill(), 'Git');
   await user.click(button('Save profile'));
-  await screen.findByText('Profile saved.');
+  expect(await screen.findByText('Profile saved.')).toHaveFocus();
   expect(payload()).toEqual({ education: initial.education, skills: ['React.js', 'Git'], profileRev: 0 });
   expect(save.mock.calls[0][0].headers['X-CSRF-TOKEN']).toBe('secret-1');
   expect(screen.getAllByRole('button', { name: /^Rename / })[0]).toHaveAccessibleName('Rename Git');
@@ -165,12 +165,18 @@ test.each(['missing', 'invalid', 'network'])('retries a failed read (%s) without
   if (failure === 'missing') load.mockImplementationOnce(() => rejected(404, 'PROFILE_NOT_FOUND'));
   if (failure === 'invalid') load.mockImplementationOnce(() => Response.json({ ...initial, skills: [null] }));
   if (failure === 'network') load.mockRejectedValueOnce(new Error('private server detail'));
-  const user = open();
-  await screen.findByRole('alert');
+  // Flush the mocked session and profile reads before inspecting the error state.
+  const user = await act(async () => open());
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    failure === 'missing' ? /contact support/ : /couldn’t load your profile/i,
+  );
+  expect(load).toHaveBeenCalledTimes(1);
   expect(screen.queryByLabelText(/Education/, { selector: 'input' })).toBeNull();
   expect(document.body.innerHTML).not.toContain('private server detail');
   await user.click(button('Try again'));
   expect(await education()).toHaveValue(initial.education);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(load).toHaveBeenCalledTimes(2);
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -195,10 +201,10 @@ test.each(['Use saved version', 'Keep my draft'])('resolves a conflict explicitl
   const field = await education();
   change(field, 'My edit');
   submit();
-  await screen.findByText(/Your saved profile changed/);
+  expect(await screen.findByText(/Your saved profile changed/)).toHaveFocus();
   load.mockImplementation(() => Response.json(latest));
   await user.click(button('Review latest version'));
-  await screen.findByText('Latest saved profile');
+  expect(await screen.findByText('Latest saved profile')).toHaveFocus();
   expect(field).toHaveValue('My edit');
   expect(screen.getByText(/Latest education/)).toBeInTheDocument();
   await user.click(button(choice));
@@ -288,4 +294,15 @@ test('keeps a pending skill when a rename would overwrite it', async () => {
   expect(button('Rename Spring Boot')).toBeEnabled();
   expect(button('Rename Java')).toBeEnabled();
   expect(save).not.toHaveBeenCalled();
+});
+
+test('focuses the first invalid profile field on a server rejection', async () => {
+  save.mockImplementationOnce(() => rejected(400, 'INVALID_EDUCATION'));
+  open();
+  const field = await education();
+  change(field, 'New education');
+  submit();
+  await screen.findByText(/Enter a single line/);
+  expect(field).toHaveFocus();
+  expect(field).toHaveAccessibleDescription(/Enter a single line/);
 });

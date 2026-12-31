@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { studyDays } from '../../calendar.js';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
+import useEditorFocus from '../../components/ui/useEditorFocus.js';
 import Card from '../../components/ui/Card.jsx';
 import GoalFields, { useToday } from './GoalFields.jsx';
 import { goalErrors, goalPayload } from './goalRules.js';
@@ -36,7 +37,7 @@ function GoalReview({ editor }) {
   }
   return (
     <div className="mt-5 rounded-panel bg-summary p-4 text-sm wrap-anywhere">
-      <h3 className="font-bold">Latest saved study goal</h3>
+      <h3 tabIndex={-1} data-editor-result className="font-bold">Latest saved study goal</h3>
       {latest.goalRev ? (
         <div className="my-2">
           <p>{latest.targetRole}</p>
@@ -58,7 +59,7 @@ function GoalReview({ editor }) {
 function GoalForm({ editor }) {
   const { state, dirty, edit, save, discard } = editor;
   const { phase, values, saved, errors, note, issue } = state;
-  const form = useRef(null);
+  const form = useEditorFocus(phase);
   const focusError = useRef(false);
   const goal = goalPayload(values, saved.goalRev);
   const today = useToday(goal.timeZone);
@@ -82,10 +83,11 @@ function GoalForm({ editor }) {
   function submit(event) {
     event.preventDefault();
     if (phase !== 'ready' || (saved.goalRev && !dirty)) return;
-    focusError.current = true;
     const invalid = goalErrors(goal);
-    if (Object.keys(invalid).length) edit({ errors: invalid });
-    else void save(goal);
+    if (Object.keys(invalid).length) {
+      focusError.current = true;
+      edit({ errors: invalid });
+    } else void save(goal);
   }
 
   return (
@@ -101,13 +103,13 @@ function GoalForm({ editor }) {
       {state.needsPlan && dirty && (
         <Alert variant="warning" className="mt-4 text-sm">
           Review how these changes affect your approved schedule before saving them.
-          <Link className="block py-2 font-bold underline" to="/plan#review-goal">Preview goal changes</Link>
+          <Link data-editor-result className="block py-2 font-bold underline" to="/plan#review-goal">Preview goal changes</Link>
         </Alert>
       )}
-      {issue && <Alert variant="error" className="mt-4 text-sm">{issue}</Alert>}
+      {issue && <Alert tabIndex={-1} data-editor-result variant="error" className="mt-4 text-sm">{issue}</Alert>}
       {phase === 'ready' || saving ? (
         <div className="mt-5 border-t border-divider pt-4">
-          <div role="status" className="mb-3 flex min-h-5 items-center gap-1.5 text-sm text-muted">
+          <div role="status" tabIndex={-1} data-editor-result className="mb-3 flex min-h-5 items-center gap-1.5 text-sm text-muted">
             {saving ? 'Saving study goal…' : dirty ? 'Unsaved changes' : saved.goalRev ? (
               <><CircleCheck className="text-success" size={17} aria-hidden="true" /> {note || 'Up to date'}</>
             ) : 'No study goal saved yet'}

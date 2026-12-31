@@ -60,7 +60,7 @@ export default function usePlan({ api, session, goalEditor, waiting, saving, set
           firstVisit.current = false;
           if (draftRevision !== null && plan) {
             if (draftRevision === goal.goalRev) setDialog({ review: true, useDraft: true });
-            else setMessage({ warning: 'The saved goal changed. Return to My profile to review your edits.' });
+            else setMessage({ passive: true, warning: 'The saved goal changed. Return to My profile to review your edits.' });
           } else if (plan?.missed.length && plan.today <= goal.deadline) setDialog({ review: true });
         }
       } catch (error) {

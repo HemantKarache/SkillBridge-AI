@@ -1,6 +1,7 @@
 import { CircleCheck, Save } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
+import useEditorFocus from '../../components/ui/useEditorFocus.js';
 
 function Compare({ editor }) {
   const { state: { latest, phase }, edit, useLatest, keepDraft } = editor;
@@ -13,7 +14,7 @@ function Compare({ editor }) {
   }
   return (
     <div className="mt-4 rounded-panel bg-summary p-4 text-sm wrap-anywhere">
-      <h3 className="font-bold">Latest confirmed job</h3>
+      <h3 tabIndex={-1} data-editor-result className="font-bold">Latest confirmed job</h3>
       {latest.jobRev ? (
         <>
           <p tabIndex={0} className="my-2 max-h-40 overflow-auto whitespace-pre-wrap">{latest.description}</p>
@@ -38,12 +39,13 @@ export default function JobConfirmation({ editor }) {
   const ready = skills.length > 0 && !input.trim() && skills.every((s) => s.category);
   const required = skills.filter((s) => s.category === 'Required').length;
   const saving = phase === 'saving';
+  const confirmation = useEditorFocus(phase);
   return (
-    <div className="mt-5 border-t border-divider pt-4 text-sm">
-      {issue && <Alert variant="error" className="mb-3">{issue}</Alert>}
+    <div ref={confirmation} className="mt-5 border-t border-divider pt-4 text-sm">
+      {issue && <Alert tabIndex={-1} data-editor-result variant="error" className="mb-3">{issue}</Alert>}
       {phase === 'ready' || saving ? (
         <>
-          <div role="status" className="mb-3 flex flex-wrap items-center justify-between gap-2 text-muted">
+          <div role="status" tabIndex={-1} data-editor-result className="mb-3 flex flex-wrap items-center justify-between gap-2 text-muted">
             {saving ? 'Saving requirements…' : dirty ? 'Unconfirmed changes' : (
               <span className="flex items-center gap-1.5">
                 <CircleCheck className="text-success" size={17} aria-hidden="true" />

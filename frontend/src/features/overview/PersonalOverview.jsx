@@ -6,7 +6,7 @@ import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
 import useComparison from '../comparison/useComparison.js';
 import { dateLabel, ExerciseDialog, ExerciseRow, Independent } from '../plan/Exercises.jsx';
-import { GoalBanner, PlanLoadError, ReviewNotice } from '../plan/PlanSummary.jsx';
+import { GoalBanner, PlanLoadError, PlanMessage, ReviewNotice } from '../plan/PlanSummary.jsx';
 import usePlan from '../plan/usePlan.js';
 
 function Goal({ goal, plan }) {
@@ -152,7 +152,7 @@ export default function PersonalOverview(props) {
           <Link className="text-link text-sm" to="/overview/sample">View sample overview <ArrowRight size={16} aria-hidden="true" /></Link>
         )}
       </div>
-      {message && <Alert className="mb-4 text-sm" variant={message.warning ? 'warning' : 'success'}>{message.warning || message.note}</Alert>}
+      {message && <PlanMessage message={message} />}
       {(dirty || goalEditor.dirty) && (
         <Alert className="mb-4 text-sm" variant="warning">Overview uses saved information. Your unsaved edits are still in the editor.</Alert>
       )}

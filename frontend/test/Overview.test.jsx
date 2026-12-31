@@ -215,6 +215,7 @@ test('checks prerequisites and reloads the schedule once after explicit completi
   showPlan(progressed);
   click('Mark complete');
   await visible('1 of 2 complete');
+  expect(screen.getByText(/Exercise completed/)).toHaveFocus();
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.getByText('33%')).toBeVisible();
   expect(complete).toHaveBeenCalledOnce();
@@ -229,7 +230,7 @@ test('recovers a lost completion reply by reading the saved plan without repeati
   click(/Review HTTP/);
   showPlan(progressed);
   click('Mark complete');
-  await visible(/couldn’t confirm completion/);
+  expect(await visible(/couldn’t confirm completion/)).toHaveFocus();
   await visible('1 of 2 complete');
   expect(complete).toHaveBeenCalledOnce();
   expect(screen.queryByText(/private error/)).toBeNull();
