@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react';
 import { CalendarDays, Clock3, Globe } from 'lucide-react';
 import bridge from '../../assets/bridge.svg';
 import Alert from '../../components/ui/Alert.jsx';
@@ -13,6 +14,21 @@ const changes = {
   OVER_BUDGET: 'Today’s exercises exceed your remaining time.',
   PREREQUISITE_COMPLETED: 'A completed prerequisite may unlock more work.',
 };
+
+export function PlanMessage({ message }) {
+  const notice = useRef(null);
+  // Saving replaces the schedule, including the control that opened the dialog.
+  useLayoutEffect(() => {
+    if (!message.passive) notice.current.focus();
+  }, [message]);
+
+  return (
+    <Alert ref={notice} tabIndex={-1} className="mb-4 scroll-mt-5 text-sm"
+      variant={message.warning ? 'warning' : 'success'}>
+      {message.warning || message.note}
+    </Alert>
+  );
+}
 
 export function PlanLoadError({ catalogueUnavailable, fallback }) {
   return (

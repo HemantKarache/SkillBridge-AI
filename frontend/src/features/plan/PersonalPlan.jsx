@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-import { GoalBanner, PlanLoadError, ReviewNotice } from './PlanSummary.jsx';
+import { GoalBanner, PlanLoadError, PlanMessage, ReviewNotice } from './PlanSummary.jsx';
 import { ExerciseDialog, History, Schedule } from './Exercises.jsx';
 import PlanReview from './PlanReview.jsx';
 import usePlan from './usePlan.js';
@@ -66,7 +66,7 @@ export default function PersonalPlan(props) {
         <h1 tabIndex={-1}>Study plan</h1>
         <Link className="text-link text-sm" to="/plan/sample">View sample plan <ArrowRight size={16} aria-hidden="true" /></Link>
       </div>
-      {message && <Alert className="mb-4 text-sm" variant={message.warning ? 'warning' : 'success'}>{message.warning || message.note}</Alert>}
+      {message && <PlanMessage message={message} />}
       {dirty && <Alert className="mb-4 text-sm" variant="warning">Only saved skills and confirmed requirements count. Your edits stay separate.</Alert>}
       {goalEditor.dirty && ready && (
         <Alert className="mb-4 text-sm" variant="warning">

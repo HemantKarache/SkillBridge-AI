@@ -83,7 +83,7 @@ test('creates with revision zero and uses the acknowledged revision for the next
   change(field('Time zone'), first.timeZone);
   await user.click(button('120 min'));
   await user.click(button('Save study goal'));
-  await screen.findByText('Study goal saved.');
+  expect(await screen.findByText('Study goal saved.')).toHaveFocus();
   expect(payload()).toEqual({ ...first, goalRev: 0 });
   expect(write.mock.calls[0][0]).toMatchObject({
     method: 'PUT', credentials: 'same-origin', headers: { 'X-CSRF-TOKEN': 'test-1' },
@@ -288,4 +288,18 @@ test('ignores late results after navigating away and back', async () => {
   const input = await role();
   await act(async () => resolve(Response.json(latest)));
   expect(input).toHaveValue(first.targetRole);
+});
+
+test('does not move focus away from another editor when a delayed save fails validation', async () => {
+  let finish;
+  write.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  open();
+  change(await role(), 'Java engineer');
+  submit();
+  await waitFor(() => expect(write).toHaveBeenCalledOnce());
+  const skill = await screen.findByLabelText('Skill name');
+  skill.focus();
+  finish(denied(400, 'INVALID_GOAL', ['deadline']));
+  await screen.findByText(/today or a later date/);
+  expect(skill).toHaveFocus();
 });

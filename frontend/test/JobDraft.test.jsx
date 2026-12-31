@@ -438,3 +438,13 @@ test('does not render a malformed or ambiguous job as a confirmed review', async
   expect(await description()).toHaveValue('');
   expect(confirm).not.toHaveBeenCalled();
 });
+
+test('places focus on the result of a keyboard confirmation', async () => {
+  await openSavedJob();
+  change(category('GraphQL'), 'Required');
+  confirmButton().focus();
+  await userEvent.setup().keyboard('{Enter}');
+  const message = await screen.findByText('Requirements confirmed.');
+  expect(message.closest('[role="status"]')).toHaveFocus();
+  expect(confirm).toHaveBeenCalledOnce();
+});

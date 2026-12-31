@@ -223,6 +223,19 @@ For deployment, configure the web server to serve `index.html` for frontend navi
 5. Choose **Reset**. The role should clear and the weekly total should return to **7 hours**.
 6. Open `/wrong/path` in the address bar. Check that **Back to overview** works.
 
+### Check keyboard and screen reader access (NFR-04)
+
+Use the [study plan walkthrough](#use-your-study-plan) with a test account. Check both 375 px and 1,280 px at default zoom. Use Tab and Shift+Tab to move, Enter to follow links and Space to activate buttons. At each step check for a visible focus outline, no horizontal scrolling and no controls hidden by the bottom navigation or dialog footer.
+
+1. On Overview, press Tab to reveal **Skip to content**. Activate it and press Tab again. The next link should be in the main content. Navigate to another page and check that focus moves to its heading.
+2. Submit an empty sign-in form. Check that the first invalid field receives focus and that each field has its own error description. Repeat with an invalid deadline or daily study time on My profile.
+3. Save a profile, a study goal and confirmed job requirements. Check that focus moves to the result. With an approved plan, changing the goal should focus **Preview goal changes**. If you move to another field while waiting, the response should leave focus there.
+4. In the schedule review, tab through all parts of **Deadline**, including the calendar button if present. Use **See schedule** on a narrow screen. Check that Tab and Shift+Tab cannot reach workspace controls behind the dialog.
+5. Before recording any completions, defer **Review HTTP and REST**. Focus should move to **Include** for that exercise when the preview arrives. Include it again and check that focus returns to **Defer**. Repeat while tabbing to **Cancel** during recalculation. Focus should stay on **Cancel**.
+6. Press Escape to return to the opener without saving. Reopen the review and confirm the plan. Check that focus moves to the result. Repeat the check after marking an exercise complete on Overview or Study plan.
+
+On a Mac, repeat with Safari keyboard navigation enabled and VoiceOver running. Listen for the dialog title, the exercise name with each **Exercise details** control, the updated schedule count, and any validation errors. Record any missing or repeated announcements. Automated DOM tests cannot verify spoken output.
+
 ## Design system
 
 The [Vite plugin](vite.config.js) compiles Tailwind CSS 4 when you run the development server or build the app. [styles.css](src/styles.css) loads the theme, shared controls, page layout and local fonts. The existing npm commands handle the full build.

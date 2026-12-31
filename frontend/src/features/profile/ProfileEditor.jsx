@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Check, CircleCheck, LoaderCircle, Pencil, Plus, Save, X } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
+import useEditorFocus from '../../components/ui/useEditorFocus.js';
 import TextField from '../../components/ui/TextField.jsx';
 import { educationError, educationText, sameProfile, skillText, updateSkill } from './profileRules.js';
 
@@ -11,7 +12,7 @@ function ReviewChanges({ profile }) {
     const { education, skills } = state.latest;
     return (
       <div className="mt-5 rounded-panel bg-summary p-4 text-sm wrap-anywhere">
-        <h3 className="font-bold">Latest saved profile</h3>
+        <h3 tabIndex={-1} data-editor-result className="font-bold">Latest saved profile</h3>
         <p className="mt-2"><strong>Education</strong> · {education || 'None'}</p>
         <p><strong>Skills</strong> · {skills.join(', ') || 'None'}</p>
         <p className="my-3 text-muted" role="status">
@@ -61,6 +62,7 @@ function SkillList({ skills, editing, onRename, onRemove }) {
 export default function ProfileEditor({ profile }) {
   const { state, dirty, edit, save, discard } = profile;
   const { phase, education, skills, input, editing, errors, saved, issue, note } = state;
+  const editor = useEditorFocus(phase);
   const educationField = useRef(null);
   const skillField = useRef(null);
   const renaming = editing !== null;
@@ -122,7 +124,7 @@ export default function ProfileEditor({ profile }) {
         </>
       )}
       {saved && (
-        <form onSubmit={submit} noValidate autoComplete="off" method="post" aria-label="Edit profile">
+        <form ref={editor} onSubmit={submit} noValidate autoComplete="off" method="post" aria-label="Edit profile">
           <p className="mt-2 text-muted">You can leave either section blank. Save your changes to use them next time.</p>
           <fieldset disabled={phase !== 'ready'} className="min-w-0">
             <TextField
@@ -166,10 +168,10 @@ export default function ProfileEditor({ profile }) {
             </p>
             {renaming && <button type="button" className="text-link cursor-pointer text-sm" onClick={cancelRename}>Cancel rename</button>}
           </fieldset>
-          {issue && <Alert variant="error" className="mt-4 text-sm">{issue}</Alert>}
+          {issue && <Alert tabIndex={-1} data-editor-result variant="error" className="mt-4 text-sm">{issue}</Alert>}
           {phase === 'ready' || busy ? (
             <div className="mt-5 border-t border-divider pt-4">
-              <div role="status" className="mb-3 flex min-h-5 items-center gap-1.5 text-sm text-muted">
+              <div role="status" tabIndex={-1} data-editor-result className="mb-3 flex min-h-5 items-center gap-1.5 text-sm text-muted">
                 {busy ? 'Saving changes…' : dirty ? 'Unsaved changes' : (
                   <><CircleCheck className="text-success" size={17} aria-hidden="true" /> {note || 'Up to date'}</>
                 )}

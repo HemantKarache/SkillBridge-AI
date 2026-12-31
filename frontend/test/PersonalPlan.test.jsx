@@ -163,6 +163,7 @@ test('a missed day previews moved dates automatically and cancel preserves the o
   expect(approve).not.toHaveBeenCalled();
   click('Cancel');
   expect(screen.getByText(/Due .*2 Apr 2099/)).toBeVisible();
+  expect(screen.getByRole('heading', { level: 1, name: 'Study plan' })).toHaveFocus();
   expect(preview).toHaveBeenCalledTimes(1);
 });
 
@@ -235,7 +236,7 @@ test('a stale approval reloads the current plan without a second write', async (
   await adjust();
   read.mockImplementation(() => Response.json({ plan: progressed }));
   click('Confirm plan');
-  await screen.findByText(/preview expired/);
+  expect(await screen.findByText(/preview expired/)).toHaveFocus();
   await screen.findByText('50%');
   expect(approve).toHaveBeenCalledTimes(1);
   expect(screen.queryByRole('dialog')).toBeNull();
@@ -256,7 +257,7 @@ test('uses the profile draft after PLAN_PREVIEW_REQUIRED and clears it on approv
   await screen.findByLabelText('Target role');
   fireEvent.click(await waitForButton('90 min'));
   click('Save study goal');
-  await screen.findByRole('link', { name: 'Preview goal changes' });
+  expect(await screen.findByRole('link', { name: 'Preview goal changes' })).toHaveFocus();
   visit('Preview goal changes');
   await screen.findByRole('dialog');
   expect(screen.getByLabelText('Daily study time')).toHaveValue('90');
@@ -266,6 +267,7 @@ test('uses the profile draft after PLAN_PREVIEW_REQUIRED and clears it on approv
   read.mockImplementation(() => Response.json({ plan: saved }));
   click('Confirm plan');
   await screen.findByText('90 min / day');
+  expect(screen.getByText('Study plan saved.')).toHaveFocus();
   expect(screen.queryByText(/unsaved goal edits/)).toBeNull();
   expect(saveGoal).toHaveBeenCalledTimes(1);
 });
@@ -330,8 +332,10 @@ test('a cycle blocks confirmation, preserves edits and deferrals and retries onl
   expect(inDialog().getAllByRole('listitem').map((item) => item.textContent)).toEqual(['Read a list', 'Sort a list']);
   expect(screen.queryByText(/Private detail/)).toBeNull();
   expect(button('Confirm plan')).toBeDisabled();
+  button('Retry preview').focus();
   click('Retry preview');
   await confirmReady();
+  expect(inDialog().getByText('Proposed schedule')).toHaveFocus();
   expect(preview.mock.calls[2][0].body).toBe(preview.mock.calls[1][0].body);
   expect(button('Include ' + rest.title)).toBeEnabled();
   click('Cancel');
@@ -376,4 +380,54 @@ test('a missing archived release allows a fresh read without offering to replace
   click('Retry plan');
   await waitForButton('Adjust plan');
   expect(preview).not.toHaveBeenCalled();
+});
+
+test('names each exercise disclosure and keeps one status while following a moved exercise', async () => {
+  preview.mockImplementation(({ body }) => Response.json(JSON.parse(body).deferred.length ? held : proposal));
+  await adjust();
+  const status = inDialog().getByText('2 of 2 remaining exercises fit');
+  expect(status).toHaveAttribute('role', 'status');
+  const disclosures = screen.getByRole('dialog').querySelectorAll('summary');
+  expect(disclosures).toHaveLength(2);
+  expect(disclosures[0]).toHaveTextContent('Exercise details for ' + rest.title);
+  expect(disclosures[1]).toHaveTextContent('Exercise details for ' + endpoint.title);
+  button('Defer ' + rest.title).focus();
+  click('Defer ' + rest.title);
+  expect(inDialog().getByText('Proposed schedule')).toHaveFocus();
+  expect(status).toHaveTextContent('Calculating');
+  expect(await waitForButton('Include ' + rest.title)).toHaveFocus();
+  expect(status).toHaveTextContent('0 of 2 remaining exercises fit');
+  click('Include ' + rest.title);
+  expect(await waitForButton('Defer ' + rest.title)).toHaveFocus();
+  expect(status).toHaveTextContent('2 of 2 remaining exercises fit');
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('keeps focus on the chosen field if the student moves during a preview', async () => {
+  await adjust();
+  let finish;
+  preview.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  click('Defer ' + rest.title);
+  await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
+  const field = screen.getByLabelText('Target role');
+  field.focus();
+  await act(async () => finish(Response.json(held)));
+  await waitForButton('Include ' + rest.title);
+  expect(field).toHaveFocus();
+  setTime('90');
+  await confirmReady();
+  expect(field).toHaveFocus();
+});
+
+test('returns to the opener on Escape even while a preview is pending', async () => {
+  open();
+  const trigger = await waitForButton('Adjust plan');
+  trigger.focus();
+  fireEvent.click(trigger);
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveAccessibleName('Review schedule');
+  fireEvent(dialog, new Event('cancel', { cancelable: true }));
+  expect(trigger).toHaveFocus();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(approve).not.toHaveBeenCalled();
 });

@@ -5,7 +5,9 @@ export default function PlanDialog({ title, wide, saving, close, actions, childr
   const ref = useRef(null);
   useLayoutEffect(() => {
     const dialog = ref.current;
-    const trigger = document.activeElement;
+    // A missed-day review can open on page load without a trigger.
+    const trigger = document.activeElement === document.body
+      ? document.querySelector('main h1') : document.activeElement;
     dialog.showModal();
     return () => {
       dialog.close();
@@ -23,7 +25,7 @@ export default function PlanDialog({ title, wide, saving, close, actions, childr
           <X size={20} aria-hidden="true" />
         </button>
       </div>
-      <div className="min-h-0 overflow-y-auto overscroll-contain p-4 card:p-6">{children}</div>
+      <div className="min-h-0 scroll-py-3 overflow-y-auto overscroll-contain p-4 focus-visible:outline-offset-[-4px] card:p-6">{children}</div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-divider px-4 py-3 card:px-6">
         {actions}
       </div>

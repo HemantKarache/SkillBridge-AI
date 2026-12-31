@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import GoalFields, { useToday } from '../profile/GoalFields.jsx';
 import { fieldMessages, goalErrors, goalPayload } from '../profile/goalRules.js';
-import { dateLabel, ProposedSchedule } from './Exercises.jsx';
+import { dateLabel, ProposedSchedule, scheduleSummary } from './Exercises.jsx';
 import PlanDialog from './PlanDialog.jsx';
 
 function PreviewIssue({ issue, hasPlan, reset, retry, conflict }) {
@@ -58,6 +58,8 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
     deferred: plan?.unscheduled.filter((item) => item.reason === 'DEFERRED').map((item) => item.task.taskId) ?? [],
   }));
   const summary = useRef(null);
+  const schedule = useRef(null);
+  const pendingTask = useRef(null);
   const [result, setResult] = useState(null);
   const today = useToday(draft.values.timeZone.trim());
   const request = useMemo(() => {
@@ -66,6 +68,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
   }, [draft, goal.goalRev, today]);
   // A field edit invalidates the old ID immediately, including during the debounce.
   const current = result?.request === request ? result : null;
+  const proposed = current?.proposal?.plan;
   const errors = current?.fields ?? request.errors;
   const invalid = Object.keys(errors).length > 0;
 
@@ -93,9 +96,26 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
     return () => { clearTimeout(timer); controller.abort(); };
   }, [request, api, studentId, plan, onSessionError]);
 
+  // The preview removes its controls while recalculating. Keep a stable place
+  // in the dialog and only follow a moved exercise if the student stayed there.
+  function recalculate(deferred, taskId = null) {
+    pendingTask.current = taskId;
+    summary.current.focus();
+    setDraft({ ...draft, deferred });
+  }
+
+  useLayoutEffect(() => {
+    if (!current || !pendingTask.current) return;
+    const taskId = pendingTask.current;
+    pendingTask.current = null;
+    if (document.activeElement !== summary.current) return;
+    const buttons = schedule.current.querySelectorAll('button[data-task-id]');
+    Array.from(buttons).find((button) => button.dataset.taskId === taskId)?.focus();
+  }, [current]);
+
   function toggle(id) {
     const next = draft.deferred.includes(id) ? draft.deferred.filter((key) => key !== id) : [...draft.deferred, id];
-    setDraft({ ...draft, deferred: next });
+    recalculate(next, id);
   }
 
   return (
@@ -123,24 +143,31 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
           </p>
           <fieldset className="min-w-0" disabled={saving}>
             <GoalFields values={draft.values} errors={errors} today={today} minutes={request.settings.dailyMinutes}
-              update={(name, value) => setDraft({ ...draft, values: { ...draft.values, [name]: value } })} />
+              update={(name, value) => {
+                pendingTask.current = null;
+                setDraft({ ...draft, values: { ...draft.values, [name]: value } });
+              }} />
           </fieldset>
           <p className="mt-4 text-sm text-muted">Defer an exercise to keep it off the schedule. It will still count towards progress.</p>
         </div>
-        <div className="min-w-0">
+        <div ref={schedule} className="min-w-0">
           <h3 ref={summary} tabIndex={-1} className="eyebrow mb-3 scroll-mt-5">Proposed schedule</h3>
           {Boolean(plan?.missed.length) && (
             <Alert variant="warning" className="mb-3 text-sm">You missed {plan.missed.length} {plan.missed.length === 1 ? 'exercise' : 'exercises'}.
               {' '}Review the new dates before confirming.</Alert>
           )}
-          {invalid ? <p role="status">Correct the highlighted settings to preview your schedule.</p>
-            : current?.code ? <PreviewIssue issue={current} hasPlan={Boolean(plan)} conflict={conflict}
-                retry={() => setDraft({ ...draft })} reset={() => setDraft({ ...draft, deferred: [] })} />
-            : current?.proposal ? (
-              <fieldset className="min-w-0" disabled={saving}>
-                <ProposedSchedule proposal={current.proposal} toggle={toggle} />
-              </fieldset>
-            ) : <p role="status" className="text-muted">Calculating your schedule…</p>}
+          <p role="status" aria-atomic="true" className={proposed ? 'mb-3 text-sm font-bold' : 'text-muted'}>
+            {invalid ? 'Correct the highlighted settings to preview your schedule.'
+              : proposed ? scheduleSummary(proposed) : !current ? 'Calculating your schedule…' : null}
+            {proposed?.completed.length > 0 && ' · ' + proposed.completed.length + ' completed'}
+          </p>
+          {current?.code && <PreviewIssue issue={current} hasPlan={Boolean(plan)} conflict={conflict}
+            retry={() => recalculate(draft.deferred)} reset={() => recalculate([])} />}
+          {proposed && (
+            <fieldset className="min-w-0" disabled={saving}>
+              <ProposedSchedule proposal={current.proposal} toggle={toggle} />
+            </fieldset>
+          )}
         </div>
       </div>
     </PlanDialog>

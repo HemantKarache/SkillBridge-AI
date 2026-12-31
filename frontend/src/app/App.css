@@ -46,7 +46,6 @@
     @apply flex flex-col justify-center gap-5 p-6 card:p-9 split:p-14;
   }
   .account-body h1, .workspace h1 { @apply text-page font-bold; }
-  h1[tabindex="-1"]:focus { outline: none; }
 
   .skip-link {
     @apply sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-40;
@@ -84,7 +83,7 @@
   .workspace-content {
     @apply mx-auto w-full max-w-[1200px] px-4 pt-6 fields:px-7 fields:pt-8 wide:px-10 wide:py-10;
   }
-  .workspace-content:focus { outline: none; }
+  .workspace-content:focus-visible { outline-offset: -4px; }
   @media (width < 1011px) {
     .workspace-content { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
     html { scroll-padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
