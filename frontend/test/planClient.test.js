@@ -115,3 +115,18 @@ test('accepts only a valid failure reference on a failed preview', async () => {
   reply(payload, 500);
   await expect(client.getPlan()).rejects.toMatchObject({ code: 'HTTP_ERROR' });
 });
+
+test.each([
+  ['a missing date', (week) => week.days.pop()],
+  ['a repeated date', (week) => { week.days[2].date = week.days[1].date; }],
+  ['negative minutes', (week) => week.days[3].exercises.push({ title: 'Review SQL', minutes: -15 })],
+  ['a malformed title', (week) => week.days[3].exercises.push({ title: {}, minutes: 15 })],
+  ['inconsistent streaks', (week) => { week.currentStreak = 2; }],
+])('keeps the approved plan when activity contains %s', async (_, change) => {
+  const dates = ['2099-03-28', '2099-03-29', '2099-03-30', '2099-03-31', '2099-04-01', '2099-04-02', '2099-04-03'];
+  const activity = { currentStreak: 0, longestStreak: 0, days: dates.map((date) => ({ date, exercises: [] })) };
+  change(activity);
+  reply({ plan: { ...plan, activity } });
+  reply(owner);
+  expect(await client.getPlan(undefined, 17)).toEqual({ ...plan, activity: null });
+});

@@ -119,6 +119,7 @@ class StudyPlanApiTest {
 		assertFalse(plan.has("studentId"));
 		assertFalse(plan.has("description"));
 		assertFalse(plan.has("history"));
+		assertFalse(plan.has("activity"));
 		assertEquals(0, plan.get("planRev").asInt());
 		assertEquals(1, plan.get("sources").get("jobRev").asInt());
 		assertEquals("Asia/Kolkata", plan.get("goal").get("timeZone").asString());
@@ -192,6 +193,12 @@ class StudyPlanApiTest {
 		error(second.put(COMPLETE, Map.of(), 404), "TASK_NOT_FOUND");
 		assertTrue(second.get(PLAN, 200).get("plan").isNull());
 		assertEquals(0, current().get("progressRev").asInt());
+		student.put(COMPLETE, Map.of(), 200);
+		var ownPreview = second.post(PREVIEW, Map.of(), 200);
+		var otherPlan = second.put(PLAN, confirm(ownPreview), 201).get("plan");
+		assertTrue(otherPlan.get("activity").get("days").get(6).get("exercises").isEmpty());
+		assertEquals(0, otherPlan.get("activity").get("longestStreak").asInt());
+		assertEquals(1, current().get("activity").get("currentStreak").asInt());
 	}
 
 	@Test
@@ -243,6 +250,10 @@ class StudyPlanApiTest {
 		when(clock.instant()).thenReturn(START.plusSeconds(2 * 86400));
 		var original = current();
 		assertEquals(2, original.get("missed").size());
+		var activity = original.get("activity");
+		assertEquals(0, activity.get("currentStreak").asInt());
+		assertEquals(1, activity.get("longestStreak").asInt());
+		assertEquals(2, activity.get("days").get(4).get("exercises").size());
 		assertEquals("MISSED_TASKS", original.get("reviewReasons").get(0).asString());
 		var tight = preview(Map.of());
 		assertEquals(2, tight.get("moves").size());
@@ -253,6 +264,7 @@ class StudyPlanApiTest {
 		var approved = student.put(PLAN, confirm(revised), 200).get("plan");
 		assertEquals(2, approved.get("planRev").asInt());
 		assertEquals(2, approved.get("completed").size());
+		assertEquals(activity, approved.get("activity"));
 		assertEquals(40, approved.get("progress").get("percent").asInt());
 		assertEquals(180, approved.get("days").get(0).get("scheduledMinutes").asInt());
 		assertTrue(approved.get("unscheduled").isEmpty());
@@ -375,6 +387,11 @@ class StudyPlanApiTest {
 		assertEquals(0, empty.get("progress").get("totalCount").asInt());
 		assertEquals(60, empty.get("minutesUsedToday").asInt());
 		assertTrue(empty.get("completed").isEmpty());
+		var credits = empty.get("activity").get("days").get(6).get("exercises");
+		assertEquals(1, credits.size());
+		assertEquals(2, credits.get(0).size());
+		assertEquals("Review HTTP and REST", credits.get(0).get("title").asString());
+		assertEquals(60, credits.get(0).get("minutes").asInt());
 		assertEquals(receipt, student.put(COMPLETE, Map.of(), 200));
 		assertEquals(empty, current());
 	}

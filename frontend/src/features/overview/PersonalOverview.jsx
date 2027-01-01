@@ -8,6 +8,7 @@ import useComparison from '../comparison/useComparison.js';
 import { dateLabel, ExerciseDialog, ExerciseRow, Independent } from '../plan/Exercises.jsx';
 import { GoalBanner, PlanLoadError, PlanMessage, ReviewNotice } from '../plan/PlanSummary.jsx';
 import usePlan from '../plan/usePlan.js';
+import StudyActivity from './StudyActivity.jsx';
 
 function Goal({ goal, plan }) {
   const expired = !plan && goal.goalRev > 0 && localDay(goal.timeZone) > goal.deadline;
@@ -173,6 +174,7 @@ export default function PersonalOverview(props) {
         ) : plan ? <Today plan={plan} open={open} /> : <FirstPlan goal={data.goal} comparison={result?.comparison} />}
         <Progress progress={plan?.progress} result={result} retry={retry} />
       </div>
+      {plan?.activity !== undefined && <StudyActivity activity={plan.activity} timeZone={plan.goal.timeZone} />}
       {plan?.gapsWithoutExercises.length > 0 && (
         <div className="mt-5"><Independent gaps={plan.gapsWithoutExercises} /></div>
       )}

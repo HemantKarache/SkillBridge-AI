@@ -175,8 +175,8 @@ class StudyPlanService {
 		var exercise = plan.entries().stream().map(entry -> entry.task().exercise())
 				.filter(item -> item.key().equals(exerciseKey)).findFirst()
 				.orElseThrow(() -> new StudyPlanException(TASK_NOT_FOUND));
-		var completion = new Completion(now(), exercise.minutes());
-		plans.recordCompletion(studentId, exerciseKey, plan.sources().catalogueRev(), completion);
+		var completion = new Completion(now(), exercise.minutes(), plan.sources().catalogueRev());
+		plans.recordCompletion(studentId, exerciseKey, completion);
 		return completion;
 	}
 

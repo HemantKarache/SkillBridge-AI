@@ -1,4 +1,4 @@
-import { isCalendarDate } from '../calendar.js';
+import { addDays, isCalendarDate } from '../calendar.js';
 import { ApiError } from './http.js';
 
 const count = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -58,8 +58,24 @@ function schedule(plan, preview, validateGoal) {
   return { ...plan, goal };
 }
 
+// An older server may omit activity. A bad chart must never hide the approved schedule.
+function validActivity({ activity, today, minutesUsedToday }) {
+  const { days, currentStreak, longestStreak } = activity ?? {};
+  if (!count(currentStreak) || !count(longestStreak) || longestStreak < currentStreak
+    || !Array.isArray(days) || days.length !== 7) return false;
+  const valid = days.every((day, index) => day?.date === addDays(today, index - 6)
+    && list(day.exercises, (item) => (item?.title === null || text(item?.title))
+      && count(item.minutes) && item.minutes > 0));
+  if (!valid) return false;
+  const minutes = days.map((day) => day.exercises.reduce((sum, item) => sum + item.minutes, 0));
+  return minutes[6] === minutesUsedToday && count(minutes.reduce((sum, value) => sum + value, 0));
+}
+
 export function currentPlan(data, validateGoal) {
-  return data.plan === null ? null : schedule(data.plan, false, validateGoal);
+  if (data.plan === null) return null;
+  const plan = schedule(data.plan, false, validateGoal);
+  if (plan.activity !== undefined && !validActivity(plan)) plan.activity = null;
+  return plan;
 }
 
 export function proposal(data, validateGoal) {

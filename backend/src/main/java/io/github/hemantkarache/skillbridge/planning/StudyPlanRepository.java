@@ -52,11 +52,11 @@ class StudyPlanRepository {
 		// Include exercises no longer in the plan. Their original estimates still consume today's time.
 		var history = new HashMap<String, Completion>();
 		jdbc.query("""
-				SELECT exercise_key, completed_at, minutes_used
+				SELECT exercise_key, completed_at, minutes_used, catalogue_rev
 				FROM exercise_completions WHERE student_id = ?
 				""", row -> {
 					var time = row.getObject(2, LocalDateTime.class).toInstant(ZoneOffset.UTC);
-					history.put(row.getString(1), new Completion(time, row.getInt(3)));
+					history.put(row.getString(1), new Completion(time, row.getInt(3), row.getString(4)));
 				}, studentId);
 		return Map.copyOf(history);
 	}
@@ -149,12 +149,12 @@ class StudyPlanRepository {
 		return new Object[] { studentId, task.exercise().key(), task.whySelected(), date, position, reason };
 	}
 
-	void recordCompletion(long studentId, String key, String release, Completion completion) {
+	void recordCompletion(long studentId, String key, Completion completion) {
 		jdbc.update("""
 				INSERT INTO exercise_completions (student_id, exercise_key, catalogue_rev, completed_at, minutes_used)
 				VALUES (?, ?, ?, ?, ?)
-				""", studentId, key, release, LocalDateTime.ofInstant(completion.completedAt(), ZoneOffset.UTC),
-				completion.minutesUsed());
+				""", studentId, key, completion.catalogueRev(),
+				LocalDateTime.ofInstant(completion.completedAt(), ZoneOffset.UTC), completion.minutesUsed());
 		jdbc.update("""
 				UPDATE plan_tasks SET scheduled_on = NULL, day_position = NULL, hold_reason = NULL
 				WHERE student_id = ? AND exercise_key = ?
