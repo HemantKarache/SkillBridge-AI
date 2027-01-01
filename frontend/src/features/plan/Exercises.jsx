@@ -16,12 +16,12 @@ function workload(day) {
   return day.scheduledMinutes + ' of ' + day.availableMinutes + ' min';
 }
 
-function pending(plan) {
+export function pending(plan) {
   return [...plan.days.flatMap((day) => day.tasks), ...plan.missed.map((item) => item.task),
     ...plan.unscheduled.map((item) => item.task)];
 }
 
-function heldReason({ reason, blockedBy }, tasks) {
+export function heldReason({ reason, blockedBy }, tasks) {
   switch (reason) {
     case 'DEFERRED': return 'Deferred. This exercise still counts towards your plan.';
     case 'BLOCKED': return blockedBy.length

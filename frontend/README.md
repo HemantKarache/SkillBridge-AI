@@ -141,6 +141,14 @@ When you open **Study plan** after missing a day and the deadline is still open,
 
 If the plan changed elsewhere or the preview expired, check the latest schedule and open a fresh preview. If a save response is lost, the page requests the saved plan again. Check your plan and completion history before retrying.
 
+### Print or save an approved plan
+
+On **Study plan**, choose **Print or save PDF**. Pick a printer or a PDF destination in the browser's print dialog. The PDF option depends on your device. You can read the saved file when the app is offline.
+
+The checklist uses the approved plan shown on screen. It includes exercise instructions, remaining prerequisites, original dates for missed work, reasons for unscheduled work, completed exercises and independent practice. Unconfirmed changes stay out of the copy. Cancel a missed-day preview to print the original schedule, or confirm the new dates first if you want to keep them.
+
+Printing leaves progress unchanged. Record completions in the app and save a fresh copy after changes. The file contains your goal and exercise details, so store it somewhere private.
+
 ### When a preview fails
 
 Choose **See issue** on a narrow screen to jump to the error. **Retry preview** reuses the settings and deferrals in the open dialog. **Confirm plan** stays disabled until a fresh preview is ready. When the exercises return, choose **Defer** to leave an exercise off the schedule or **Include** to bring it back. **Cancel** closes the review without saving.

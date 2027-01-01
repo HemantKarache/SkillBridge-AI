@@ -71,6 +71,7 @@ test('waits for identity and leaves guests on the read-only sample', async () =>
   open();
   expect(screen.queryByText('Sample workspace')).toBeNull();
   expect(await screen.findByText('Sample workspace')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Print or save PDF' })).toBeNull();
   expect(read).not.toHaveBeenCalled();
   expect(preview).not.toHaveBeenCalled();
 });
@@ -113,10 +114,82 @@ test('creates the first plan only after explicit confirmation and reloads it', a
   fireEvent.click(await waitForButton('Preview my plan'));
   await confirmReady();
   expect(approve).not.toHaveBeenCalled();
+  expect(screen.queryByRole('button', { name: 'Print or save PDF' })).toBeNull();
   click('Confirm plan');
   await screen.findByText('0 of 2 complete');
+  expect(button('Print or save PDF')).toBeEnabled();
   expect(approve.mock.calls[0][0].body).toBe(JSON.stringify({ previewId }));
   expect(read).toHaveBeenCalledTimes(2);
+});
+
+function printCopy() {
+  fireEvent(window, new Event('beforeprint'));
+  return within(document.querySelector('.plan-paper'));
+}
+
+test('prints an offline checklist with dates, skills and instructions without a write', async () => {
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+  open();
+  fireEvent.click(await waitForButton('Print or save PDF'));
+  expect(print).toHaveBeenCalledTimes(1);
+  const copy = printCopy();
+  expect(copy.getByText(goal.targetRole)).toBeInTheDocument();
+  expect(copy.getByText(/5 Apr 2099.*120 min.*Asia\/Kolkata/)).toBeInTheDocument();
+  expect(copy.getByRole('heading', { name: /3 Apr 2099.*120 min/ })).toBeInTheDocument();
+  expect(copy.getByText(rest.title).closest('li')).toHaveTextContent(rest.completionCheck);
+  expect(copy.getByText(endpoint.title).closest('li')).toHaveTextContent(endpoint.completionCheck);
+  expect(copy.getByText('Complete first · ' + rest.title)).toBeInTheDocument();
+  expect(copy.getByText('GraphQL')).toBeInTheDocument();
+  expect(copy.queryByRole('button')).toBeNull();
+  fireEvent(window, new Event('afterprint'));
+  expect(document.querySelector('.plan-paper')).toBeNull();
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(preview).not.toHaveBeenCalled();
+  expect(approve).not.toHaveBeenCalled();
+  expect(complete).not.toHaveBeenCalled();
+});
+
+test('a print shortcut during review uses the saved plan and leaves the preview open', async () => {
+  await adjust();
+  preview.mockImplementation(() => Response.json({ ...proposal,
+    plan: { ...proposal.plan, goal: { ...goal, dailyMinutes: 180 } } }));
+  setTime('180');
+  await confirmReady();
+  const copy = printCopy();
+  expect(copy.getByText(/120 min \/ day/)).toBeInTheDocument();
+  expect(copy.queryByText(/180 min/)).toBeNull();
+  fireEvent(window, new Event('afterprint'));
+  expect(screen.getByLabelText('Daily study time')).toHaveValue('180');
+  expect(approve).not.toHaveBeenCalled();
+});
+
+test('prints missed dates and completed work separately after the deadline', async () => {
+  read.mockImplementation(() => Response.json({ plan: { ...progressed, days: [], today: '2099-04-06',
+    missed: [{ scheduledOn: day.date, task: endpoint }], reviewReasons: ['DEADLINE_PASSED', 'MISSED_TASKS'] } }));
+  open();
+  await waitForButton('Print or save PDF');
+  const copy = printCopy();
+  expect(copy.getByText(/Your deadline has passed/)).toBeInTheDocument();
+  expect(copy.getByText(/Due .*3 Apr 2099/)).toBeInTheDocument();
+  expect(copy.getByText('Completed exercises')).toBeInTheDocument();
+  expect(copy.getByText(rest.title).closest('li')).not.toHaveTextContent(rest.completionCheck);
+  expect(copy.queryByText(/Complete first/)).toBeNull();
+  expect(copy.getByText(endpoint.title).closest('li')).toHaveTextContent(endpoint.completionCheck);
+});
+
+test('keeps deferred work and blockers off the dated checklist and clears the copy on navigation', async () => {
+  read.mockImplementation(() => Response.json({ plan: { ...plan, days: held.plan.days, unscheduled: held.plan.unscheduled } }));
+  open();
+  await waitForButton('Print or save PDF');
+  const copy = printCopy();
+  expect(copy.getByText('Unscheduled')).toBeInTheDocument();
+  expect(copy.getByText(/Deferred\. This exercise/)).toBeInTheDocument();
+  expect(copy.getByText('Waiting for ' + rest.title + '.')).toBeInTheDocument();
+  expect(copy.queryByRole('heading', { name: /3 Apr 2099/ })).toBeNull();
+  visit('View sample plan');
+  expect(document.querySelector('.plan-paper')).toBeNull();
+  fireEvent(window, new Event('beforeprint'));
+  expect(document.querySelector('.plan-paper')).toBeNull();
 });
 
 test('opens a prerequisite before recording completion and uses refreshed progress', async () => {

@@ -35,3 +35,51 @@
     .plan-dialog [role="group"] { @apply grid-cols-2; }
   }
 }
+
+/* Keep navigation, dialogs and drafts out of the approved plan. */
+.plan-paper { display: none; }
+@media print {
+  @page study-plan { margin: 14mm 16mm; }
+  html:has(.plan-paper) { overflow: visible; }
+  body:has(> .plan-paper) { background: white; }
+  body:has(> .plan-paper) #root { display: none; }
+  .plan-paper {
+    display: block;
+    page: study-plan;
+    font-size: 10.5pt;
+    line-height: 1.38;
+    print-color-adjust: exact;
+  }
+  .plan-paper header, .paper-day, .plan-paper li, .plan-paper footer { break-inside: avoid; }
+  .plan-paper h1 { margin: 12pt 0 2pt; font-size: 20pt; line-height: 1.15; font-weight: bold; }
+  .plan-paper h2 {
+    display: flex;
+    justify-content: space-between;
+    break-after: avoid;
+    margin: 14pt 0 4pt;
+    padding-bottom: 4pt;
+    border-bottom: 1pt solid currentColor;
+    color: var(--color-action);
+    font-size: 12pt;
+    font-weight: bold;
+  }
+  .paper-task { position: relative; padding: 6pt 0 6pt 18pt; }
+  .paper-task + .paper-task { border-top: 0.5pt solid var(--color-divider); }
+  .paper-task::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 8pt;
+    width: 11pt;
+    height: 11pt;
+    border: 1pt solid var(--color-muted);
+    border-radius: 2pt;
+  }
+  .plan-paper footer {
+    margin-top: 15pt;
+    border-top: 1pt solid var(--color-divider);
+    padding-top: 6pt;
+    font-size: 9pt;
+    color: var(--color-muted);
+  }
+}
