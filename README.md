@@ -37,6 +37,15 @@ Coverage measures overlap with confirmed required skills. Preferred skills appea
 
 ## Build and test
 
+[SkillBridge CI](.github/workflows/ci.yml) runs two checks in parallel on pull requests targeting `main` and on pushes to `main`. Open **Checks** on the pull request to see the results.
+
+- **Backend (Java 21)** runs Maven verification and packages the Spring Boot JAR. Testcontainers starts disposable MySQL databases on the runner.
+- **Frontend (Node 24)** installs locked dependencies with `npm ci`, runs Vitest with one worker and builds the production bundle.
+
+After the workflow reaches `main`, you can also start it from **Actions → SkillBridge CI → Run workflow**. Both jobs skip if the repository stops being public. The workflow uses standard Ubuntu runners and does not deploy the app or upload build artifacts.
+
+### Run the backend tests locally
+
 Use JDK 21 and a running Docker engine. The database tests use disposable MySQL 8.4 containers. You can run the suite without setting up a development database or providing passwords. If you use Colima on macOS, [configure your terminal](docs/SkillBridge-AI-Backend-Setup.md#colima-on-macos) first.
 
 From the repository root, run the following commands. The Maven Wrapper downloads Maven and dependencies on first use.
