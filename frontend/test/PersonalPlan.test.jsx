@@ -431,3 +431,47 @@ test('returns to the opener on Escape even while a preview is pending', async ()
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(approve).not.toHaveBeenCalled();
 });
+
+test('a failed preview keeps the edited minutes and deferred exercise until an explicit retry', async () => {
+  await adjust();
+  setTime('180');
+  await confirmReady();
+  preview.mockImplementationOnce(() => Response.json({
+    code: 'PREVIEW_FAILED', reference: 'PRV-b7c612340def', message: 'Private detail',
+  }, { status: 500 })).mockImplementationOnce(() => Response.json(held));
+  click('Defer ' + rest.title);
+  await waitForButton('Retry preview');
+  const alert = inDialog().getByRole('alert');
+  expect(alert).toHaveTextContent('PRV-b7c612340def');
+  expect(alert).not.toHaveTextContent('Private detail');
+  expect(screen.getByLabelText('Daily study time')).toHaveValue('180');
+  expect(button('Confirm plan')).toBeDisabled();
+  expect(inDialog().queryByText(/Defer an exercise/)).toBeNull();
+  expect(preview).toHaveBeenCalledTimes(3);
+  click('Retry preview');
+  expect(inDialog().queryByText(/PRV-/)).toBeNull();
+  await confirmReady();
+  expect(preview).toHaveBeenCalledTimes(4);
+  expect(preview.mock.calls[3][0].body).toBe(preview.mock.calls[2][0].body);
+  expect(JSON.parse(preview.mock.calls[3][0].body)).toMatchObject({
+    goal: { dailyMinutes: 180 }, deferred: [rest.taskId],
+  });
+  expect(button('Include ' + rest.title)).toBeEnabled();
+  expect(approve).not.toHaveBeenCalled();
+  expect(saveGoal).not.toHaveBeenCalled();
+});
+
+test('a plain server error explains how to reach Defer without showing the response body', async () => {
+  preview.mockImplementationOnce(() => denied(500, 'UNKNOWN'));
+  open();
+  fireEvent.click(await waitForButton('Adjust plan'));
+  await waitForButton('Retry preview');
+  const alert = inDialog().getByRole('alert');
+  expect(alert).toHaveTextContent('Defer');
+  expect(alert).not.toHaveTextContent(/Private detail|PRV-/);
+  expect(button('Confirm plan')).toBeDisabled();
+  click('Cancel');
+  expect(button('Adjust plan')).toBeEnabled();
+  expect(preview).toHaveBeenCalledTimes(1);
+  expect(approve).not.toHaveBeenCalled();
+});

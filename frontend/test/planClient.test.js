@@ -94,3 +94,24 @@ test('only recognises catalogue failures with the documented status and never co
     code: body.code, status: 503, blockedExercises: body.blockedExercises, message: body.code,
   });
 });
+
+test('accepts only a valid failure reference on a failed preview', async () => {
+  const payload = { code: 'PREVIEW_FAILED', reference: 'PRV-b7c612340def', message: 'Private detail' };
+  const fromPreview = (body, status) => {
+    reply(owner);
+    reply(body, status);
+    return client.previewPlan({ goal, deferred: [] }, 17);
+  };
+  reply(owner);
+  await client.getSession();
+  reply(token);
+  await expect(fromPreview(payload, 500)).rejects.toMatchObject({
+    status: 500, code: 'PREVIEW_FAILED', reference: payload.reference, message: 'PREVIEW_FAILED',
+  });
+  for (const reference of ['PRV-b7c612340def\nprivate', 'private', [payload.reference], null]) {
+    await expect(fromPreview({ ...payload, reference }, 500)).rejects.toMatchObject({ code: 'HTTP_ERROR' });
+  }
+  await expect(fromPreview(payload, 503)).rejects.toMatchObject({ code: 'HTTP_ERROR' });
+  reply(payload, 500);
+  await expect(client.getPlan()).rejects.toMatchObject({ code: 'HTTP_ERROR' });
+});

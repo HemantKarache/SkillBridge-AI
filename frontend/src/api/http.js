@@ -1,4 +1,4 @@
-// Only documented error codes, goal field names and validated exercise titles reach the UI.
+// Expose only documented codes and validated details. Never forward raw error messages.
 const errors = {
   400: ['INVALID_REQUEST', 'INVALID_EMAIL', 'INVALID_PASSWORD', 'INVALID_REVISION',
     'INVALID_EDUCATION', 'INVALID_SKILLS', 'INVALID_GOAL', 'INVALID_DESCRIPTION',
@@ -22,7 +22,13 @@ export class ApiError extends Error {
   }
 }
 
-function rejection(status, data) {
+function rejection(path, status, data) {
+  if (path === 'me/plan/preview' && status === 500 && data?.code === 'PREVIEW_FAILED'
+      && typeof data.reference === 'string' && /^PRV-[0-9a-f]{12}$/.test(data.reference)) {
+    const error = new ApiError('PREVIEW_FAILED', status);
+    error.reference = data.reference;
+    return error;
+  }
   const code = errors[status]?.includes(data?.code) ? data.code : 'HTTP_ERROR';
   const fields = code === 'INVALID_GOAL' && Array.isArray(data.fields)
     ? goalFields.filter((field) => data.fields.includes(field))
@@ -59,7 +65,7 @@ export async function request(path, { method = 'GET', body, token, signal, expec
         if (!(error instanceof SyntaxError)) throw error;
       }
     }
-    if (!response.ok) throw rejection(status, data);
+    if (!response.ok) throw rejection(path, status, data);
     if (status !== expected || !data || typeof data !== 'object' || Array.isArray(data)) {
       throw new ApiError('INVALID_RESPONSE', status);
     }

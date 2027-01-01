@@ -141,6 +141,12 @@ When you open **Study plan** after missing a day and the deadline is still open,
 
 If the plan changed elsewhere or the preview expired, check the latest schedule and open a fresh preview. If a save response is lost, the page requests the saved plan again. Check your plan and completion history before retrying.
 
+### When a preview fails
+
+Choose **See issue** on a narrow screen to jump to the error. **Retry preview** reuses the settings and deferrals in the open dialog. **Confirm plan** stays disabled until a fresh preview is ready. When the exercises return, choose **Defer** to leave an exercise off the schedule or **Include** to bring it back. **Cancel** closes the review without saving.
+
+If an error reference appears, copy it before retrying. Use it to find the matching entry in the [backend log](../docs/SkillBridge-AI-Backend-Setup.md). A network error or an older server may give no reference. Keep cookies, tokens and personal details out of bug reports.
+
 ### When the exercise catalogue is unavailable
 
 A prerequisite loop prevents a new schedule. The preview lists the affected exercises, including any that depend on the loop. On a narrow screen, choose **See issue** to jump to the explanation. **Confirm plan** stays disabled. **Retry preview** keeps the edited settings and deferrals. **Cancel** closes the review and returns to the saved plan, if one exists.

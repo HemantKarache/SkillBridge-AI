@@ -1,12 +1,19 @@
 package io.github.hemantkarache.skillbridge.planning;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import io.github.hemantkarache.skillbridge.catalogue.ExerciseRelease;
 import io.github.hemantkarache.skillbridge.identity.StudentPrincipal;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
+import org.springframework.core.NestedRuntimeException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -27,6 +34,8 @@ import static io.github.hemantkarache.skillbridge.planning.StudyPlanException.Co
 @RestController
 @RequestMapping(path = "/api/me/plan", produces = MediaType.APPLICATION_JSON_VALUE)
 public class StudyPlanController {
+
+	private static final Logger log = LoggerFactory.getLogger(StudyPlanController.class);
 
 	record Current(StudyPlanView plan) {}
 	record Proposal(String previewId, StudyPlanView plan, List<String> deferred, List<StudySchedule.Move> moves) {
@@ -55,14 +64,38 @@ public class StudyPlanController {
 	}
 
 	@PostMapping(path = "/preview", consumes = MediaType.APPLICATION_JSON_VALUE)
-	public ResponseEntity<Proposal> preview(@AuthenticationPrincipal StudentPrincipal student,
+	public ResponseEntity<?> preview(@AuthenticationPrincipal StudentPrincipal student,
 			HttpServletRequest request, @RequestBody Map<String, Object> body) {
 		long id = owner(student, request);
-		var draft = StudyPlanRequest.preview(body, release.catalogue().published().size());
-		var result = plans.preview(id, draft.goal(), draft.deferred());
-		var view = StudyPlanView.preview(result);
-		var previewId = previews.remember(result.approval());
-		return ok(new Proposal(previewId, view, draft.deferred().stream().sorted().toList(), result.moves()));
+		try {
+			var draft = StudyPlanRequest.preview(body, release.catalogue().published().size());
+			var result = plans.preview(id, draft.goal(), draft.deferred());
+			var view = StudyPlanView.preview(result);
+			var previewId = previews.remember(result.approval());
+			return ok(new Proposal(previewId, view, draft.deferred().stream().sorted().toList(), result.moves()));
+		} catch (StudyPlanException | StudyGoalException | InvalidStudyGoal
+				| StudyPlanScheduler.InvalidDeferral | ExerciseRelease.Unavailable expected) {
+			throw expected; // Keep the existing validation, conflict and catalogue responses.
+		} catch (RuntimeException failure) {
+			// A repository proxy can wrap a missing archive. Let MVC resolve the existing 503 handler.
+			if (failure instanceof NestedRuntimeException nested && nested.contains(ExerciseRelease.Unavailable.class)) {
+				throw failure;
+			}
+			return previewFailure(failure);
+		}
+	}
+
+	private static ResponseEntity<?> previewFailure(RuntimeException failure) {
+		// A support reference cannot be used as a preview ID. Never log student data or exception messages.
+		String reference = "PRV-" + UUID.randomUUID().toString().substring(24);
+		var cause = NestedExceptionUtils.getMostSpecificCause(failure);
+		String frames = Arrays.stream(failure.getStackTrace())
+				.filter(frame -> frame.getClassName().startsWith("io.github.hemantkarache.skillbridge."))
+				.limit(5).map(StackTraceElement::toString).collect(Collectors.joining(" <- "));
+		log.error("Plan preview failed reference={} type={} cause={} frames={}", reference,
+				failure.getClass().getName(), cause.getClass().getName(), frames);
+		return ResponseEntity.internalServerError().cacheControl(CacheControl.noStore())
+				.body(Map.of("code", "PREVIEW_FAILED", "reference", reference));
 	}
 
 	@PutMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
