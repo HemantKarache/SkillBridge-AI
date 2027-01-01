@@ -45,7 +45,12 @@ function PreviewIssue({ issue, hasPlan, reset, retry, conflict }) {
   }
   return (
     <Alert variant="error">
-      {code === 'INVALID_CSRF_TOKEN' ? 'Your session changed. Try a fresh preview.' : 'We couldn’t calculate a preview. Your changes are still here.'}
+      <p className="font-bold">{code === 'INVALID_CSRF_TOKEN'
+        ? 'Your session changed. Try a fresh preview.' : 'We couldn’t calculate a preview.'}</p>
+      <p className="mt-2 text-ink">Your edits are still here. Once the preview loads, use Defer or Include beside an exercise.</p>
+      {code === 'PREVIEW_FAILED' && issue.reference && (
+        <p className="mt-2 text-sm text-muted">Error reference <code className="select-all">{issue.reference}</code></p>
+      )}
       <Button variant="secondary" className="mt-3 text-ink" onClick={retry}>Retry preview</Button>
     </Alert>
   );
@@ -69,6 +74,8 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
   // A field edit invalidates the old ID immediately, including during the debounce.
   const current = result?.request === request ? result : null;
   const proposed = current?.proposal?.plan;
+  const canDefer = proposed?.days.some((day) => day.tasks.length > 0)
+    || proposed?.unscheduled.some((item) => item.reason !== 'DEFERRED');
   const errors = current?.fields ?? request.errors;
   const invalid = Object.keys(errors).length > 0;
 
@@ -90,7 +97,10 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
         if (signal.aborted || onSessionError(error)) return;
         if (error.code === 'INVALID_GOAL' && error.fields?.length) {
           setResult({ request, fields: Object.fromEntries(error.fields.map((name) => [name, fieldMessages[name]])) });
-        } else setResult({ request, code: error.code ?? 'UNKNOWN', blockedExercises: error.blockedExercises });
+        } else {
+          setResult({ request, code: error.code ?? 'UNKNOWN', blockedExercises: error.blockedExercises,
+            reference: error.reference });
+        }
       }
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
@@ -122,7 +132,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
     <PlanDialog title={plan ? 'Review schedule' : 'Preview study plan'} close={close} saving={saving} wide actions={
       <>
         <span className="mr-auto hidden text-sm text-muted fields:block">
-          {current?.code === 'CATALOGUE_UNAVAILABLE' ? 'Retrying keeps your edits.' : 'Confirm to save this goal and schedule together.'}
+          {current?.code ? 'No changes have been saved.' : 'Confirm to save this goal and schedule together.'}
         </span>
         <Button variant="secondary" className="w-auto px-4" disabled={saving} onClick={close}>Cancel</Button>
         <Button className="w-auto px-4" disabled={!current?.proposal || saving} onClick={() => save(current.proposal)}>
@@ -135,7 +145,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
           <div className="flex flex-wrap items-center justify-between gap-x-4">
             <p className="eyebrow">Study settings</p>
             <button type="button" className="text-link text-sm split:hidden"
-              onClick={() => summary.current.focus()}>{current?.code === 'CATALOGUE_UNAVAILABLE' ? 'See issue ↓' : 'See schedule ↓'}</button>
+              onClick={() => summary.current.focus()}>{current?.code ? 'See issue ↓' : 'See schedule ↓'}</button>
           </div>
           <p className="mt-2 mb-4 text-sm text-muted">
             Saved goal · {goal.dailyMinutes} min per day through {dateLabel(goal.deadline)} ({goal.timeZone}).
@@ -148,11 +158,13 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
                 setDraft({ ...draft, values: { ...draft.values, [name]: value } });
               }} />
           </fieldset>
-          <p className="mt-4 text-sm text-muted">Defer an exercise to keep it off the schedule. It will still count towards progress.</p>
+          {canDefer && (
+            <p className="mt-4 text-sm text-muted">Defer an exercise to keep it off the schedule. It will still count towards progress.</p>
+          )}
         </div>
         <div ref={schedule} className="min-w-0">
           <h3 ref={summary} tabIndex={-1} className="eyebrow mb-3 scroll-mt-5">Proposed schedule</h3>
-          {Boolean(plan?.missed.length) && (
+          {proposed && Boolean(plan?.missed.length) && (
             <Alert variant="warning" className="mb-3 text-sm">You missed {plan.missed.length} {plan.missed.length === 1 ? 'exercise' : 'exercises'}.
               {' '}Review the new dates before confirming.</Alert>
           )}

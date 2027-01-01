@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 370 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 371 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -81,7 +81,7 @@ Expect 370 tests in a full `clean verify` run, with zero failures, errors or ski
 | [StudyGoalControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/StudyGoalControllerTest.java) | 11 | Check sign-in, CSRF, request shape, ownership, response fields and HTTP status. |
 | [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 11 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback, competing saves and the preview requirement. |
 | [StudyPlanPersistenceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanPersistenceTest.java) | 21 | Reload plans, preserve credit, check ownership and constraints, roll back a failed approval and test competing writes. |
-| [StudyPlanApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyPlanApiTest.java) | 27 | Exercise the four HTTP routes with real sessions, CSRF, approval conflicts, deferred work, missed days, completion retries and catalogue failures. |
+| [StudyPlanApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyPlanApiTest.java) | 28 | Exercise the four HTTP routes with real sessions, CSRF, approval conflicts, deferred work, missed days, completion retries, catalogue failures and preview error reporting. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -686,13 +686,16 @@ The [session](../backend/src/main/java/io/github/hemantkarache/skillbridge/plann
 | 404 | `TASK_NOT_FOUND`, `ACCOUNT_NOT_FOUND` | Reload the student's plan or check the signed-in account. |
 | 409 | `GOAL_REQUIRED`, `JOB_REVIEW_REQUIRED` | Save the missing goal or confirm at least one required job skill. |
 | 409 | `PLAN_CONFLICT` | Reload current data and review a fresh preview. An unknown, expired or displaced preview ID also returns this code. |
+| 500 | `PREVIEW_FAILED` | Keep the draft. Offer a manual retry and show the error reference. |
 | 503 | `CATALOGUE_UNAVAILABLE` | Allow the student to return to a valid saved plan or retry later. Never repeat an approval automatically. |
 
-A rejected preview has no preview ID. The response contains only `code` and `blockedExercises`. A prerequisite cycle lists the titles of blocked exercises, including downstream tasks, in published order. Other catalogue failures return an empty list. If the approved revision itself is missing, reads and new writes that require it return 503. Restore that exact release before retrying. The goal, plan and completion history stay in the database.
+A rejected preview has no preview ID. If an unexpected exception occurs while calculating a preview, the controller returns HTTP 500 with only `code` and a new `reference`, such as `PRV-a1b2c3d4e5f6`. Search the Spring Boot log for that reference. The matching entry records the exception type, the underlying cause type and up to five application stack frames. It omits exception messages, request data and account identifiers. A reference cannot approve a plan.
 
-The HTTP tests use a deliberately invalid release in isolation. To verify recovery, run the focused tests below. There is no need to edit the published catalogue or the development database.
+A catalogue rejection returns only `code` and `blockedExercises`. A prerequisite cycle lists the titles of blocked exercises, including downstream tasks, in published order. Other catalogue failures return an empty list. If the approved revision itself is missing, reads and new writes that require it return 503. Restore that exact release before retrying. The goal, plan and completion history stay in the database.
 
-From `backend/` with [Docker available](#run-the-tests), run the 59 focused tests against disposable MySQL databases.
+The HTTP tests simulate an unexpected preview failure and an invalid catalogue in isolation. To verify recovery, run the focused tests below. There is no need to edit the published catalogue or the development database.
+
+From `backend/` with [Docker available](#run-the-tests), run the 60 focused tests against disposable MySQL databases.
 
 ```sh
 ./mvnw -ntp '-Dtest=StudyPlanApiTest,StudyPlanPersistenceTest,StudyGoalApiTest' test

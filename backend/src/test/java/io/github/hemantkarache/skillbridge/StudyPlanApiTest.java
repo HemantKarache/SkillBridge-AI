@@ -11,13 +11,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import io.github.hemantkarache.skillbridge.catalogue.Exercise;
 import io.github.hemantkarache.skillbridge.catalogue.ExerciseRelease;
 import io.github.hemantkarache.skillbridge.catalogue.ExerciseReleases;
 import io.github.hemantkarache.skillbridge.identity.StudentRegistrationService;
+import io.github.hemantkarache.skillbridge.planning.StudyPlanController;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -408,6 +413,45 @@ class StudyPlanApiTest {
 		assertEquals("PREREQUISITE_COMPLETED", saved.get("reviewReasons").get(0).asString());
 		assertEquals(4, saved.get("unscheduled").size());
 		assertTrue(preview(Map.of()).get("plan").get("unscheduled").isEmpty());
+	}
+
+	@Test
+	void unexpectedPreviewFailuresHavePrivateDiagnosticsAndLeaveMyApprovedPlanIntact() throws Exception {
+		setupPlanInputs();
+		create();
+		student.put(COMPLETE, Map.of(), 200);
+		var saved = current();
+		var request = Map.of("goal", goal(180, 1));
+		var logger = (Logger) LoggerFactory.getLogger(StudyPlanController.class);
+		var log = new ListAppender<ILoggingEvent>();
+		log.start();
+		logger.addAppender(log);
+		try {
+			var problem = new IllegalStateException(email, new IllegalArgumentException(PHRASE));
+			when(release.catalogue()).thenThrow(problem, problem).thenReturn(ExerciseReleases.current());
+			String previous = null;
+			for (int attempt = 0; attempt < 2; attempt++) {
+				var response = student.post(PREVIEW, request, 500);
+				error(response, "PREVIEW_FAILED");
+				assertEquals(2, response.size());
+				String reference = response.get("reference").asString();
+				assertTrue(reference.matches("PRV-[0-9a-f]{12}"));
+				assertNotEquals(previous, reference);
+				previous = reference;
+				var event = log.list.stream().filter(e -> e.getFormattedMessage().contains(reference))
+						.findFirst().orElseThrow();
+				assertNull(event.getThrowableProxy());
+				String message = event.getFormattedMessage();
+				assertTrue(message.contains("IllegalStateException") && message.contains("IllegalArgumentException"));
+				assertFalse(message.contains(email) || message.contains(PHRASE));
+			}
+		} finally {
+			logger.detachAppender(log);
+			log.stop();
+		}
+		assertEquals(saved, current());
+		assertTrue(preview(request).has("previewId"));
+		assertEquals(saved, current());
 	}
 
 	@Test
