@@ -40,11 +40,15 @@ export function PlanLoadError({ catalogueUnavailable, fallback }) {
   );
 }
 
+export function reviewText(plan) {
+  return plan.reviewReasons.map((key) => changes[key] ?? 'Your plan needs review.').join(' ');
+}
+
 export function ReviewNotice({ plan, children }) {
   if (!plan.reviewReasons.length) return null;
   return (
     <Alert variant="warning" className="mb-5 text-sm">
-      {plan.reviewReasons.map((key) => changes[key] ?? 'Your plan needs review.').join(' ')}{' '}
+      {reviewText(plan)}{' '}
       {children}
     </Alert>
   );

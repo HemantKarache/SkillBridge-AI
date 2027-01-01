@@ -6,6 +6,7 @@ import Ring from '../../components/ui/Ring.jsx';
 import { GoalBanner, PlanLoadError, PlanMessage, ReviewNotice } from './PlanSummary.jsx';
 import { ExerciseDialog, History, Schedule } from './Exercises.jsx';
 import PlanReview from './PlanReview.jsx';
+import PrintPlan from './PrintPlan.jsx';
 import usePlan from './usePlan.js';
 
 function Banner({ goal, plan, review }) {
@@ -19,10 +20,13 @@ function Banner({ goal, plan, review }) {
             </p>
           )}
           {!plan && <p className="mb-4 max-w-[42ch] text-banner-ink">Preview exercises for the required skills missing from your profile. Confirm the schedule when it fits.</p>}
-          <Button className="w-fit px-4" onClick={review}>
-            {plan ? <SlidersHorizontal size={17} aria-hidden="true" /> : <CalendarPlus size={17} aria-hidden="true" />}
-            {plan ? 'Adjust plan' : 'Preview my plan'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button className="w-fit px-4" onClick={review}>
+              {plan ? <SlidersHorizontal size={17} aria-hidden="true" /> : <CalendarPlus size={17} aria-hidden="true" />}
+              {plan ? 'Adjust plan' : 'Preview my plan'}
+            </Button>
+            {plan && <PrintPlan plan={plan} />}
+          </div>
         </>
       ) : (
         <>
