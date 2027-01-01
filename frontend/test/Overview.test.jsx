@@ -151,12 +151,57 @@ test('uses the next scheduled date even if the next calendar day is empty', asyn
   expect(screen.getByText(/120 min completed today · 0 min left/)).toBeVisible();
 });
 
-test('offers review for missed work without opening or posting a preview', async () => {
+test('shows the missed exercises on an empty day without requesting a preview', async () => {
+  showPlan({ ...plan, days: [emptyDay], reviewReasons: ['MISSED_TASKS'],
+    missed: [{ scheduledOn: '2099-04-01', task: rest }, { scheduledOn: '2099-04-02', task: endpoint }] });
+  open();
+  await visible('2 missed exercises');
+  const today = within(screen.getByRole('region', { name: 'Today’s exercises' }));
+  expect(today.getByText('120 min total')).toBeVisible();
+  expect(today.getByText(rest.title)).toBeVisible();
+  expect(today.getByText(endpoint.title)).toBeVisible();
+  expect(today.getByText(/1 Apr 2099/)).toHaveAttribute('datetime', '2099-04-01');
+  expect(today.getAllByText('60 min')).toHaveLength(2);
+  expect(today.queryByText(/No more exercises/)).toBeNull();
+  expect(screen.queryByText(/You have missed exercises/)).toBeNull();
+  expect(link('Review schedule')).toHaveAttribute('href', '/plan');
+  expect(fetcher.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
+});
+
+test('limits the list to three while counting all missed minutes and keeping the next scheduled day', async () => {
+  const missed = [30, 45, 60, 15].map((minutes, i) => ({
+    scheduledOn: i < 2 ? '2099-04-01' : '2099-04-02',
+    task: { ...rest, taskId: 'task-' + i, title: 'Practice ' + i, minutes },
+  }));
+  showPlan({ ...plan, days: [emptyDay, { ...day, date: goal.deadline }], missed,
+    reviewReasons: ['MISSED_TASKS'], progress: { ...plan.progress, totalCount: 6 } });
+  open();
+  await visible('4 missed exercises');
+  expect(screen.getByText('150 min total')).toBeVisible();
+  expect(screen.getAllByText(/^Practice /).map((item) => item.textContent))
+    .toEqual(['Practice 0', 'Practice 1', 'Practice 2']);
+  expect(screen.getByText('+ 1 more missed')).toBeVisible();
+  expect(screen.getByText(/Next · .*5 Apr 2099/)).toBeVisible();
+});
+
+test('keeps scheduled exercises first when there is also missed work', async () => {
+  showPlan({ ...plan, reviewReasons: ['MISSED_TASKS'], progress: { ...plan.progress, totalCount: 3 },
+    missed: [{ scheduledOn: '2099-04-02', task: { ...rest, taskId: 'earlier', title: 'Earlier task' } }] });
+  open();
+  await visible('1 missed · 0 unscheduled');
+  expect(screen.getByRole('button', { name: /Review HTTP/ })).toBeVisible();
+  expect(screen.queryByText('Earlier task')).toBeNull();
+  expect(screen.getByText(/You have missed exercises/)).toBeVisible();
+  expect(link('Review schedule')).toHaveAttribute('href', '/plan');
+});
+
+test('keeps other review reasons and unscheduled counts alongside a single missed exercise', async () => {
   showPlan({ ...plan, days: [emptyDay], reviewReasons: ['MISSED_TASKS', 'JOB_CHANGED'],
     missed: [{ scheduledOn: '2099-04-02', task: rest }],
     unscheduled: [{ task: endpoint, reason: 'BLOCKED', blockedBy: [rest.taskId] }] });
   open();
-  await visible('1 missed · 1 unscheduled');
+  await visible('1 missed exercise');
+  expect(screen.getByText('1 unscheduled')).toBeVisible();
   expect(screen.getByText(/missed exercises.*job requirements changed/)).toBeVisible();
   expect(link('Review schedule')).toHaveAttribute('href', '/plan');
   expect(screen.queryByRole('dialog')).toBeNull();
