@@ -24,7 +24,12 @@ import io.github.hemantkarache.skillbridge.planning.StudySchedule.Unscheduled;
 /** A single student's planning inputs, captured once for a repeatable preview. */
 final class StudyPlanScheduler {
 
-	record Completion(Instant completedAt, int minutesUsed) {
+	record Completion(Instant completedAt, int minutesUsed, String catalogueRev) {
+		// Scheduling alone needs just the time and the original estimate.
+		Completion(Instant completedAt, int minutesUsed) {
+			this(completedAt, minutesUsed, null);
+		}
+
 		Completion {
 			Objects.requireNonNull(completedAt);
 			if (minutesUsed <= 0) {

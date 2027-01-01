@@ -165,6 +165,15 @@ Sign in and open **Overview** (**Home** on a phone). With a new account, follow 
 
 Overview reads the plan and skill comparison independently. If no plan exists it also requests the saved goal. **Retry plan** and **Retry coverage** repeat only the affected reads. Opening Home never sends a plan preview, approval or completion request.
 
+### Check study activity
+
+On the signed-in Overview, scroll to **Study activity** after approving a plan. Each completion credits the exercise's original estimated minutes. The app uses your saved study time zone across all plans.
+
+1. With a fresh plan and no history, check that all seven days show zero. Complete two 60-minute exercises on the same day. Expect 120 minutes, two exercises and one active day.
+2. Use Tab to reach a day, then Enter or Space to select it. Check the date, titles and minutes. Choose an empty date and check the empty message. Repeat on a narrow screen.
+3. Approve a replacement plan that removes a completed exercise. That day's credits should stay visible for the rest of the seven-day window. Progress reflects only the current plan.
+4. Check that a streak ending yesterday stays current until today ends. The longest streak includes earlier weeks. Sign out and check that the sample workspace shows no personal history.
+
 ## How the client works
 
 [createApiClient](src/api/client.js) creates a client for one application instance. [App](src/app/App.jsx) creates one instance and shares it across registration, session management, profile editing, study goals, jobs, comparisons and plans. The diagnostic page creates a separate instance per check so it always exercises the network.

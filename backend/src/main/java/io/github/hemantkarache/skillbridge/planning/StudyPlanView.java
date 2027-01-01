@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.github.hemantkarache.skillbridge.planning.ExerciseSelector.Task;
 import io.github.hemantkarache.skillbridge.planning.SavedStudyPlan.Entry;
 import io.github.hemantkarache.skillbridge.planning.SavedStudyPlan.Sources;
@@ -22,7 +23,8 @@ import io.github.hemantkarache.skillbridge.planning.StudySchedule.HoldReason;
 record StudyPlanView(long planRev, long progressRev, Sources sources, Instant approvedAt,
 		StudyGoalView goal, LocalDate today, long minutesUsedToday, List<Day> days,
 		List<Missed> missed, List<Held> unscheduled, List<Done> completed, List<String> gapsWithoutExercises,
-		Progress progress, List<String> reviewReasons) {
+		Progress progress, List<String> reviewReasons,
+		@JsonInclude(JsonInclude.Include.NON_NULL) StudyActivity activity) {
 
 	record ExerciseView(String taskId, String skill, String title, int minutes, String whySelected,
 			String completionCheck, List<String> prerequisites) {
@@ -63,7 +65,7 @@ record StudyPlanView(long planRev, long progressRev, Sources sources, Instant ap
 		var done = completed(tasks, preview.history());
 		return new StudyPlanView(inputs.planRev(), inputs.progressRev(), inputs.sources(), null,
 				goal, window.today(), schedule.minutesUsedToday(), days, List.of(), held, done,
-				schedule.selection().gapsWithoutExercises(), Progress.of(done.size(), tasks.size()), List.of());
+				schedule.selection().gapsWithoutExercises(), Progress.of(done.size(), tasks.size()), List.of(), null);
 	}
 
 	static StudyPlanView saved(SavedStudyPlan plan, StudyGoal goal, Instant now) {
@@ -112,7 +114,8 @@ record StudyPlanView(long planRev, long progressRev, Sources sources, Instant ap
 		var done = completed(plan.entries().stream().map(Entry::task).toList(), plan.history());
 		return new StudyPlanView(plan.planRev(), plan.progressRev(), plan.sources(), plan.approvedAt(),
 				StudyGoalView.from(goal), today, used, days, List.copyOf(missed), held, done, plan.gaps(),
-				Progress.of(done.size(), plan.entries().size()), List.copyOf(reasons));
+				Progress.of(done.size(), plan.entries().size()), List.copyOf(reasons),
+				StudyActivity.from(plan.history(), today, zone));
 	}
 
 	private static List<Done> completed(List<Task> tasks, Map<String, Completion> history) {

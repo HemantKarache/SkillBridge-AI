@@ -342,3 +342,80 @@ test('missing saved exercise content leaves skill coverage available and allows 
   await visible(rest.title);
   expect(gaps).toHaveBeenCalledOnce();
 });
+
+function week() {
+  const dates = ['2099-03-28', '2099-03-29', '2099-03-30', '2099-03-31', '2099-04-01', '2099-04-02', '2099-04-03'];
+  const days = dates.map((date) => ({ date, exercises: [] }));
+  days[0].exercises.push({ title: 'Review SQL', minutes: 45 }, { title: null, minutes: 25 });
+  days[6].exercises.push({ title: rest.title, minutes: 60 });
+  return { days, currentStreak: 1, longestStreak: 8 };
+}
+
+test('summarises all credited minutes separately from current plan progress and shows each local day', async () => {
+  showPlan({ ...progressed, progressRev: 10, activity: week() });
+  open();
+  await visible('Study activity');
+  const chart = within(screen.getByRole('region', { name: 'Study activity' }));
+  expect(chart.getByText('Last 7 days · Asia/Kolkata')).toBeVisible();
+  expect(chart.getByText('130 min')).toBeVisible();
+  expect(chart.getByText('3 exercises · 2 of 7 days active')).toBeVisible();
+  expect(chart.getByText('1 day')).toBeVisible();
+  expect(chart.getByText('8 days')).toBeVisible();
+  expect(screen.getByText('1 of 2 complete')).toBeVisible();
+  const bars = chart.getAllByRole('button');
+  expect(bars).toHaveLength(7);
+  expect(bars[6]).toHaveAttribute('aria-pressed', 'true');
+  expect(chart.getByText(rest.title)).toBeVisible();
+  expect(bars[0]).toHaveAccessibleName(/28 Mar 2099, 70 minutes, 2 exercises/);
+  fireEvent.click(bars[0]);
+  expect(chart.getByText('Archived exercise')).toBeVisible();
+  expect(chart.getByText('Review SQL')).toBeVisible();
+  expect(chart.getByText('25 min')).toBeVisible();
+  expect(bars[6]).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(bars[1]);
+  expect(chart.getByText('No exercises completed on this day.')).toBeVisible();
+  expect(chart.queryByText('Review SQL')).toBeNull();
+  expect(read).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
+});
+
+test('shows a quiet week, then updates the chart from the saved completion without a second write', async () => {
+  const days = week().days.map(({ date }) => ({ date, exercises: [] }));
+  showPlan({ ...plan, activity: { days, currentStreak: 0, longestStreak: 0 } });
+  open();
+  await visible('No exercises completed in the last 7 days.');
+  click(/Review HTTP/);
+  const activity = week();
+  activity.days[0].exercises = [];
+  showPlan({ ...progressed, activity: { ...activity, longestStreak: 1 } });
+  click('Mark complete');
+  await visible('1 exercise · 1 of 7 days active');
+  expect(screen.getByRole('button', { name: /3 Apr 2099, 60 minutes, 1 exercise/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(complete).toHaveBeenCalledOnce();
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+test('keeps earlier activity after the last exercise leaves the plan and clears it on logout', async () => {
+  const activity = week();
+  activity.days[6].exercises = [];
+  activity.currentStreak = 0;
+  showPlan({ ...plan, activity, progressRev: 10, days: [emptyDay],
+    progress: { completedCount: 0, totalCount: 0, percent: null } });
+  open();
+  await visible('Review SQL');
+  expect(screen.getByRole('button', { name: /28 Mar 2099/ })).toHaveAttribute('aria-pressed', 'true');
+  session.mockImplementation(guest);
+  fireEvent.focus(window);
+  await visible('Guest preview');
+  expect(screen.queryByText('Study activity')).toBeNull();
+  expect(screen.queryByText('Review SQL')).toBeNull();
+});
+
+test('a malformed activity summary does not hide the saved schedule or display partial history', async () => {
+  showPlan({ ...plan, activity: week() });
+  open();
+  await visible('Study activity is temporarily unavailable.');
+  expect(screen.getByText(endpoint.title)).toBeVisible();
+  expect(screen.queryByText('Review SQL')).toBeNull();
+  expect(screen.queryByText('Retry plan')).toBeNull();
+});

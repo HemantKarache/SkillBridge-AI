@@ -38,7 +38,7 @@ If the address is blank, check `colima list` before continuing. The default prof
 
 ### What the tests cover
 
-Expect 371 tests in a full `clean verify` run, with zero failures, errors or skips.
+Expect 376 tests in a full `clean verify` run, with zero failures, errors or skips.
 
 | Test class | Cases | Behaviour verified |
 | --- | ---: | --- |
@@ -75,13 +75,14 @@ Expect 371 tests in a full `clean verify` run, with zero failures, errors or ski
 | [ProfileSkillRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/ProfileSkillRepositoryTest.java) | 4 | Reload an alias, list one student's skills in key order, delete a single entry and reject duplicate inserts. |
 | [StudyPlanSchedulerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanSchedulerTest.java) | 21 | Check priority, whole exercises, holds, day limits, missed days, completed work, deferrals and immutable previews. |
 | [StudyWindowTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyWindowTest.java) | 13 | Check local deadlines, historical estimates, midnight boundaries, daylight saving, skipped dates and invalid inputs. |
+| [StudyActivityTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyActivityTest.java) | 5 | Check empty weeks, local midnight, repeated hours, streaks across weeks and credits for archived exercises. |
 | [StudyGoalTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalTest.java) | 15 | Check role length, local dates, zones, daily limits and revision changes. |
 | [StudyGoalRepositoryTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalRepositoryTest.java) | 5 | Reload a goal, handle a missing goal, keep students' edits separate, reject invalid changes and renew an expired goal. |
 | [StudyGoalUpdateTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyGoalUpdateTest.java) | 11 | Validate dates, minutes, revisions, input types and field errors at local midnight. |
 | [StudyGoalControllerTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/identity/StudyGoalControllerTest.java) | 11 | Check sign-in, CSRF, request shape, ownership, response fields and HTTP status. |
 | [StudyGoalApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyGoalApiTest.java) | 11 | Verify persistence across sessions, invalid edits, expired goals, student isolation, rollback, competing saves and the preview requirement. |
 | [StudyPlanPersistenceTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/planning/StudyPlanPersistenceTest.java) | 21 | Reload plans, preserve credit, check ownership and constraints, roll back a failed approval and test competing writes. |
-| [StudyPlanApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyPlanApiTest.java) | 28 | Exercise the four HTTP routes with real sessions, CSRF, approval conflicts, deferred work, missed days, completion retries, catalogue failures and preview error reporting. |
+| [StudyPlanApiTest](../backend/src/test/java/io/github/hemantkarache/skillbridge/StudyPlanApiTest.java) | 28 | Exercise the four HTTP routes with real sessions, CSRF, approval conflicts, deferred work, missed days, completion retries, activity history and account isolation, catalogue failures and preview error reporting. |
 
 For example, the database accepts 1 and 1,440 minutes per day and rejects 0 and 1,441. The [rollback test](../backend/src/test/java/io/github/hemantkarache/skillbridge/DatabaseConstraintTest.java) inserts an account and then attempts an invalid profile in the same transaction. Once the transaction ends, the test checks that no account remains for that email.
 
@@ -583,13 +584,13 @@ Each [release](../backend/src/main/java/io/github/hemantkarache/skillbridge/cata
 
 The [scheduler](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudyPlanScheduler.java) calculates an immutable [schedule](../backend/src/main/java/io/github/hemantkarache/skillbridge/planning/StudySchedule.java) in memory. The [study plan API](#study-plan-api) calls it for previews and approvals. The Study plan screen still shows the example.
 
-From `backend/`, run the scheduling, goal and catalogue tests with Java 21. The six classes run without Docker.
+From `backend/`, run the scheduling, activity, goal and catalogue tests with Java 21. The seven classes run without Docker.
 
 ```sh
-./mvnw -ntp '-Dtest=StudyPlanSchedulerTest,StudyWindowTest,StudyGoalTest,StudyGoalUpdateTest,ExerciseSelectorTest,ExerciseCatalogueTest' test
+./mvnw -ntp '-Dtest=StudyPlanSchedulerTest,StudyWindowTest,StudyActivityTest,StudyGoalTest,StudyGoalUpdateTest,ExerciseSelectorTest,ExerciseCatalogueTest' test
 ```
 
-Expect 90 cases, including 34 scheduling and calendar tests.
+Expect 95 cases, including 39 scheduling, calendar and study activity tests.
 
 ### Calculate a preview
 
@@ -663,6 +664,7 @@ For example, this preview keeps the exercise `react-retry` aside. Replace the sa
 | Field on `plan` | Meaning |
 | --- | --- |
 | `goal`, `today`, `minutesUsedToday` | Study settings, the local date and all time credited today, including work from previous plans. |
+| `activity` | A saved plan (GET or successful approval) includes seven local dates in `days`, plus `currentStreak` and `longestStreak`. Previews omit this field. |
 | `days` | Today first while the goal is active, then dates with pending tasks. Each day gives `date`, `availableMinutes`, `scheduledMinutes` and ordered `tasks`. |
 | `missed` | Pending exercises with their original `scheduledOn` dates. On opening a plan with missed work, request a preview and offer approval. GET preserves every original date. |
 | `unscheduled` | Each held task, its [reason](#calculate-a-preview) and any outstanding `blockedBy` keys. |
@@ -672,6 +674,14 @@ For example, this preview keeps the exercise `react-retry` aside. Replace the sa
 | `reviewReasons` | A saved plan may report `SKILLS_CHANGED`, `JOB_CHANGED`, `GOAL_CHANGED`, `CATALOGUE_CHANGED`, `MISSED_TASKS`, `DEADLINE_PASSED`, `OVER_BUDGET` or `PREREQUISITE_COMPLETED`. Renew an expired deadline in the next proposal. |
 
 Every task includes its stable `taskId`, `skill`, `title`, `minutes`, `whySelected`, `completionCheck` and `prerequisites`. The [five-exercise example](#reproduce-a-missed-day) is covered by the HTTP tests. Recording two completions changes progress to 40% and leaves skill coverage alone.
+
+### Study activity
+
+`plan.activity.days` starts six days before `plan.today` and ends today. Each entry has a `date` and an `exercises` array, newest first. Empty days have an empty array. A credit contains only the original `title` and recorded `minutes`. If the historical release or exercise is unavailable, the title is null and the minutes still count. Today's credits add up to `minutesUsedToday`.
+
+Activity uses the signed-in student's completion history across plans. Completing the same exercise again returns the existing receipt and adds no credit. The saved goal's time zone determines the date of each completion. Approving a new zone can regroup past credits without changing the stored timestamps.
+
+One or more completions on a date count as one study day. The longest streak covers all consecutive study days in the student's history, even before this week. The current streak ends today or yesterday. It resets to zero after a full day without a completion.
 
 ### Errors and recovery
 
