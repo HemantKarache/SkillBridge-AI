@@ -163,6 +163,8 @@ Sign in and open **Overview** (**Home** on a phone). With a new account, follow 
 4. Save React as a skill on the test profile, then return home. Coverage should now be 1 of 2 (50%). The existing schedule keeps its progress. Choose **Review schedule** to go to the plan before approving changes.
 5. Choose **View sample overview** and **Back to my overview**. Check that the sample and saved results stay separate. Sign out, then choose **Explore as a guest** to return to the guest workspace.
 
+If today has no remaining exercises and the plan is still active, check **Today** for missed work. The card lists up to three missed exercises with their original dates and estimates. The total includes all missed exercises, even those beyond the first three. Choose **Review schedule** to see the proposed dates, then **Cancel** to keep the saved plan.
+
 Overview reads the plan and skill comparison independently. If no plan exists it also requests the saved goal. **Retry plan** and **Retry coverage** repeat only the affected reads. Opening Home never sends a plan preview, approval or completion request.
 
 ### Check study activity

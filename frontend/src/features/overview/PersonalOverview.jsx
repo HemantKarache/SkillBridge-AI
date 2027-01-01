@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarClock } from 'lucide-react';
 import { Link } from 'react-router';
 import { localDay } from '../../calendar.js';
 import Alert from '../../components/ui/Alert.jsx';
@@ -64,8 +64,36 @@ function emptyDay(plan) {
   return 'No more exercises scheduled for today.';
 }
 
-function Today({ plan, open }) {
-  const today = plan.days.find((day) => day.date === plan.today);
+function MissedWork({ missed, unscheduled }) {
+  const minutes = missed.reduce((sum, { task }) => sum + task.minutes, 0);
+  const shown = missed.slice(0, 3);
+  return (
+    <div className="mx-5 grow border-t border-divider py-3 text-sm">
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 font-bold text-warning">
+          <CalendarClock size={16} aria-hidden="true" />
+          {missed.length} missed {missed.length === 1 ? 'exercise' : 'exercises'}
+        </h3>
+        <span className="font-bold text-muted">{minutes} min total</span>
+      </div>
+      <ul className="divide-y divide-divider">
+        {shown.map(({ task, scheduledOn }) => (
+          <li key={task.taskId} className="flex items-center justify-between gap-3 py-2">
+            <div className="min-w-0 wrap-anywhere">
+              <bdi className="font-bold">{task.title}</bdi>
+              <time className="block text-xs text-muted" dateTime={scheduledOn}>{dateLabel(scheduledOn)}</time>
+            </div>
+            <span className="shrink-0 text-muted">{task.minutes} min</span>
+          </li>
+        ))}
+      </ul>
+      {missed.length > shown.length && <p className="text-muted">+ {missed.length - shown.length} more missed</p>}
+      {unscheduled > 0 && <p className="mt-1 text-muted">{unscheduled} unscheduled</p>}
+    </div>
+  );
+}
+
+function Today({ plan, today, showMissed, open }) {
   const next = plan.days.find((day) => day.date > plan.today && day.tasks.length);
   return (
     <section className="panel flex flex-col" aria-label="Today’s exercises">
@@ -76,12 +104,16 @@ function Today({ plan, open }) {
       <p className="mx-5 py-3 text-sm text-muted">
         {plan.minutesUsedToday} min completed today{today && ' · ' + today.availableMinutes + ' min left in your budget'}
       </p>
-      {today?.tasks.length ? (
+      {showMissed ? (
+        <MissedWork missed={plan.missed} unscheduled={plan.unscheduled.length} />
+      ) : today?.tasks.length ? (
         <ul className="mx-5 grow divide-y divide-divider border-t border-divider">
           {today.tasks.map((task) => <ExerciseRow key={task.taskId} task={task} open={open} />)}
         </ul>
       ) : <p className="mx-5 grow border-t border-divider py-5 text-sm text-muted">{emptyDay(plan)}</p>}
-      {(plan.missed.length > 0 || plan.unscheduled.length > 0) && (
+      {showMissed ? (
+        <Link to="/plan" className="panel-link">Review schedule <ArrowRight size={16} aria-hidden="true" /></Link>
+      ) : (plan.missed.length > 0 || plan.unscheduled.length > 0) && (
         <Link to="/plan" className="text-link mx-5 mb-2 text-sm">
           {plan.missed.length} missed · {plan.unscheduled.length} unscheduled
           <ArrowRight size={16} aria-hidden="true" />
@@ -144,6 +176,8 @@ export default function PersonalOverview(props) {
   const { data, dialog, open, message, reload } = model;
   const { result, retry } = useComparison(api, session, waiting);
   const plan = data?.plan;
+  const today = plan?.days.find((day) => day.date === plan.today);
+  const showMissed = today?.tasks.length === 0 && plan.missed.length > 0;
 
   return (
     <>
@@ -158,9 +192,9 @@ export default function PersonalOverview(props) {
         <Alert className="mb-4 text-sm" variant="warning">Overview uses saved information. Your unsaved edits are still in the editor.</Alert>
       )}
       {data?.goal && <Goal goal={data.goal} plan={plan} />}
-      {plan && (
+      {plan && (!showMissed || plan.reviewReasons.some((key) => key !== 'MISSED_TASKS')) && (
         <ReviewNotice plan={plan}>
-          <Link className="font-bold underline" to="/plan">Review schedule</Link>
+          {!showMissed && <Link className="font-bold underline" to="/plan">Review schedule</Link>}
         </ReviewNotice>
       )}
       <div className="overview-panels">
@@ -171,7 +205,9 @@ export default function PersonalOverview(props) {
             <PlanLoadError catalogueUnavailable={data.catalogueUnavailable} fallback="Couldn’t load your study plan." />
             <Button variant="secondary" onClick={reload}>Retry plan</Button>
           </section>
-        ) : plan ? <Today plan={plan} open={open} /> : <FirstPlan goal={data.goal} comparison={result?.comparison} />}
+        ) : plan ? (
+          <Today plan={plan} today={today} showMissed={showMissed} open={open} />
+        ) : <FirstPlan goal={data.goal} comparison={result?.comparison} />}
         <Progress progress={plan?.progress} result={result} retry={retry} />
       </div>
       {plan?.activity !== undefined && <StudyActivity activity={plan.activity} timeZone={plan.goal.timeZone} />}
