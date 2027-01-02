@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-export default function useComparison(api, { studentId, invalidate }, saving) {
+// Share cancellation, account checks and tab refreshes across read-only views.
+export default function useStudentRead(read, { studentId, invalidate }, saving) {
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -14,8 +15,8 @@ export default function useComparison(api, { studentId, invalidate }, saving) {
       const { signal } = pending;
       setResult(null);
       try {
-        const comparison = await api.getSkillGap(signal, studentId);
-        if (!signal.aborted) setResult({ comparison });
+        const data = await read(signal, studentId);
+        if (!signal.aborted) setResult({ data });
       } catch (error) {
         if (signal.aborted) return;
         if (error.status === 401 || ['ACCOUNT_NOT_FOUND', 'SESSION_CHANGED'].includes(error.code)) return invalidate(error.code);
@@ -33,7 +34,7 @@ export default function useComparison(api, { studentId, invalidate }, saving) {
       window.removeEventListener('pageshow', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [api, studentId, invalidate, saving, attempt]);
+  }, [read, studentId, invalidate, saving, attempt]);
 
   return { result, retry: () => setAttempt((value) => value + 1) };
 }

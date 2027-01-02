@@ -1,10 +1,10 @@
 import { ArrowRight, BookOpen, CalendarClock } from 'lucide-react';
 import { Link } from 'react-router';
+import useStudentRead from '../../api/useStudentRead.js';
 import { localDay } from '../../calendar.js';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-import useComparison from '../comparison/useComparison.js';
 import { dateLabel, ExerciseDialog, ExerciseRow, Independent } from '../plan/Exercises.jsx';
 import { GoalBanner, PlanLoadError, PlanMessage, ReviewNotice } from '../plan/PlanSummary.jsx';
 import usePlan from '../plan/usePlan.js';
@@ -130,7 +130,7 @@ function Today({ plan, today, showMissed, open }) {
 }
 
 function Progress({ progress, result, retry }) {
-  const coverage = result?.comparison;
+  const coverage = result?.data;
   return (
     <section className="panel flex flex-col">
       <div className="panel-heading"><h2>Your progress</h2></div>
@@ -174,7 +174,7 @@ export default function PersonalOverview(props) {
   // Plan review belongs on /plan. Opening Home only reads saved data.
   const model = usePlan({ ...props, autoReview: false });
   const { data, dialog, open, message, reload } = model;
-  const { result, retry } = useComparison(api, session, waiting);
+  const { result, retry } = useStudentRead(api.getSkillGap, session, waiting);
   const plan = data?.plan;
   const today = plan?.days.find((day) => day.date === plan.today);
   const showMissed = today?.tasks.length === 0 && plan.missed.length > 0;
@@ -207,7 +207,7 @@ export default function PersonalOverview(props) {
           </section>
         ) : plan ? (
           <Today plan={plan} today={today} showMissed={showMissed} open={open} />
-        ) : <FirstPlan goal={data.goal} comparison={result?.comparison} />}
+        ) : <FirstPlan goal={data.goal} comparison={result?.data} />}
         <Progress progress={plan?.progress} result={result} retry={retry} />
       </div>
       {plan?.activity !== undefined && <StudyActivity activity={plan.activity} timeZone={plan.goal.timeZone} />}

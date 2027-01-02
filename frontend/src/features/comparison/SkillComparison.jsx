@@ -1,10 +1,10 @@
 import { ArrowRight, CircleCheck, ListPlus, Star } from 'lucide-react';
 import { Link } from 'react-router';
+import useStudentRead from '../../api/useStudentRead.js';
 import bridge from '../../assets/bridge.svg';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import Ring from '../../components/ui/Ring.jsx';
-import useComparison from './useComparison.js';
 
 function Summary({ comparison }) {
   const { coveragePercent, matchedCount, requiredCount, preferred } = comparison;
@@ -106,7 +106,7 @@ function Results({ comparison }) {
 }
 
 export default function SkillComparison({ api, session, saving, dirty }) {
-  const { result, retry } = useComparison(api, session, saving);
+  const { result, retry } = useStudentRead(api.getSkillGap, session, saving);
   return (
     <>
       <div className="page-heading">
@@ -127,7 +127,7 @@ export default function SkillComparison({ api, session, saving, dirty }) {
           <Alert variant="error" className="mb-4">We couldn’t load your skill gaps. Check your connection and try again.</Alert>
           <Button variant="secondary" onClick={retry}>Retry comparison</Button>
         </section>
-      ) : <Results comparison={result.comparison} />}
+      ) : <Results comparison={result.data} />}
     </>
   );
 }
