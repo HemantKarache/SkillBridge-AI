@@ -88,7 +88,7 @@ function Screens({ session, api }) {
         } />
         <Route path="gaps/sample" element={<SkillGaps signedIn={signedIn} />} />
         <Route path="job" element={signedIn
-          ? <JobDraft api={api} session={session} editor={job} />
+          ? <JobDraft api={api} session={session} editor={job} profileSaving={profile.state.phase === 'saving'} />
           : <TargetJob hasDraft={draft !== null} onStart={setDraft} />
         } />
         <Route path="job/sample" element={<TargetJob signedIn={signedIn} hasDraft={draft !== null} onStart={setDraft} />} />

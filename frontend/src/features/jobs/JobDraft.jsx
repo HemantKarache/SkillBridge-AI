@@ -35,8 +35,8 @@ function HighlightedText({ source, skills }) {
   );
 }
 
-export default function JobDraft({ api, session, editor }) {
-  const { state, edit } = editor;
+export default function JobDraft(props) {
+  const { state, edit } = props.editor;
   return (
     <>
       <div className="page-heading">
@@ -50,12 +50,12 @@ export default function JobDraft({ api, session, editor }) {
           <Button variant="secondary" onClick={() => edit({ phase: 'loading' })}>Retry job</Button>
         </section>
       )}
-      {state.draft && <JobEditor api={api} session={session} editor={editor} />}
+      {state.draft && <JobEditor {...props} />}
     </>
   );
 }
 
-function JobEditor({ api, session, editor }) {
+function JobEditor({ api, session, editor, profileSaving }) {
   const { state: { draft, phase, saved }, edit } = editor;
   const locked = phase !== 'ready';
   const onChange = useCallback((next) => {
@@ -199,7 +199,7 @@ function JobEditor({ api, session, editor }) {
               <legend className="sr-only">Job requirements</legend>
               <SkillReview key={saved.jobRev} review={review} onChange={(next) => onChange({ text, review: next })} />
             </fieldset>
-            <JobConfirmation editor={editor} />
+            <JobConfirmation editor={editor} api={api} session={session} profileSaving={profileSaving} />
           </>
         )}
       </section>

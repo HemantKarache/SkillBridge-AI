@@ -2,6 +2,7 @@ import { CircleCheck, Save } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import useEditorFocus from '../../components/ui/useEditorFocus.js';
+import JobMatch from './JobMatch.jsx';
 
 function Compare({ editor }) {
   const { state: { latest, phase }, edit, useLatest, keepDraft } = editor;
@@ -32,7 +33,7 @@ function Compare({ editor }) {
   );
 }
 
-export default function JobConfirmation({ editor }) {
+export default function JobConfirmation({ editor, api, session, profileSaving }) {
   const { state, dirty, save, discard } = editor;
   const { saved, phase, note, issue, draft: { review } } = state;
   const { skills, input, source } = review;
@@ -57,12 +58,15 @@ export default function JobConfirmation({ editor }) {
           {dirty && ready && !required && (
             <p className="mb-3 text-muted">All skills are preferred. Check the categories before confirming.</p>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button className="flex-1 px-3" disabled={saving || !ready || !dirty}
+          {dirty && ready && required > 0 && !saving && (
+            <JobMatch api={api} session={session} profileSaving={profileSaving} skills={skills} original={saved.skills} />
+          )}
+          <div className="grid gap-2 min-[470px]:grid-cols-[1fr_auto]">
+            <Button className="px-3" disabled={saving || !ready || !dirty}
               onClick={() => save({ description: source, skills, jobRev: saved.jobRev })}>
               <Save size={17} aria-hidden="true" /> {saving ? 'Saving…' : 'Confirm requirements'}
             </Button>
-            {dirty && <Button variant="secondary" className="w-auto px-4" disabled={saving} onClick={discard}>
+            {dirty && <Button variant="secondary" className="px-4" disabled={saving} onClick={discard}>
               Discard edits
             </Button>}
           </div>

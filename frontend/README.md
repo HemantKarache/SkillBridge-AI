@@ -110,6 +110,14 @@ Each student has one confirmed job. Another confirmation replaces it. Finding an
 
 To try a conflict, open the same confirmed job in two tabs, edit both and confirm the first. In the second, try to confirm and choose **Review latest job**. Compare the description and categories before choosing **Use saved job** or **Keep my draft**. Keeping a draft does not submit it. Confirm again to save your edits. If the connection drops during confirmation, check the latest job before retrying. A lost response may follow a successful save.
 
+### Preview a job before confirming it
+
+In **Target job**, edit a posting or its requirements. Categorise every skill, including at least one **Required** skill, and add or clear any pending name. With unconfirmed changes, choose **Preview skill match** above the confirmation button.
+
+- The preview compares the draft’s required skills with your saved profile. Preferred skills and unsaved profile edits have no effect. When the original job had required skills, **Before edits** shows its coverage using the same profile.
+- Try changing a category. The match updates immediately while the list is complete and has required skills. Returning to the tab refreshes the saved skills. A failed read offers **Retry preview** and preserves your edits.
+- Choose **Discard edits** to return to the original job. Only **Confirm requirements** saves a new target. Previewing leaves the approved plan, progress and saved skill gaps unchanged.
+
 ## Compare your skills
 
 Sign in and open **Skill gaps** at `/gaps`. The [comparison page](src/features/comparison/SkillComparison.jsx) requests the [saved comparison](../docs/SkillBridge-AI-Backend-Setup.md#skill-gap-api) when you open it or return to the tab. It waits for a pending profile or job save. Drafts, study goals and completed exercises do not contribute to coverage.
@@ -310,7 +318,7 @@ Run `npm test` from `frontend/` for the whole suite. For the guest weekly planne
 - [Overview tests](test/Overview.test.jsx) cover setup, account changes, completions, time budgets, independent progress and coverage, missed work and recovery after failed reads.
 - [Study plan tests](test/PersonalPlan.test.jsx) cover previews, approval, deferral, missed dates, completion, session expiry, goal edits and conflicts. [Plan client tests](test/planClient.test.js) check payloads, session ownership and response validation.
 - [Skill comparison tests](test/SkillComparison.test.jsx) cover scoring displays, empty states, sample links, drafts, pending saves, retries, late responses and account changes.
-- [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
+- [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, draft coverage, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
 - [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
 - [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
 - [Session tests](test/session.test.jsx) cover sign-in, restoring a session, the sign-out redirect, Back and guest navigation, stale requests, account changes and recovery from lost responses.
@@ -328,7 +336,7 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 
 - [main.jsx](src/main.jsx) wraps the app in `BrowserRouter` so navigation uses the browser history. [App](src/app/App.jsx) maps paths to screens with `Routes` and `Route`. It also sets the tab title and focuses the new page heading on navigation. The screens hold drafts for the current student.
 - [Layouts](src/app/Layouts.jsx) share one workspace navigation and a separate account layout. Each `Outlet` displays the selected child page. `NavLink` identifies the active destination. Regular `Link` elements connect the pages.
-- [PersonalOverview](src/features/overview/PersonalOverview.jsx) combines the approved plan with the saved skill comparison. [useComparison](src/features/comparison/useComparison.js) also loads the comparison for Skill gaps.
+- [PersonalOverview](src/features/overview/PersonalOverview.jsx) combines the approved plan with the saved skill comparison. [useStudentRead](src/api/useStudentRead.js) refreshes saved data for Overview, Skill gaps and the [job match preview](src/features/jobs/JobMatch.jsx).
 - [PersonalPlan](src/features/plan/PersonalPlan.jsx) shows the approved schedule. [PlanReview](src/features/plan/PlanReview.jsx) keeps proposed edits separate. [usePlan](src/features/plan/usePlan.js) loads the latest saved plan after writes.
 - [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. For guests, **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
 - [JobDraft](src/features/jobs/JobDraft.jsx) sends the posting and highlights suggestions. [SkillReview](src/features/jobs/SkillReview.jsx) lets students correct, classify and copy the list. [JobConfirmation](src/features/jobs/JobConfirmation.jsx) and [useConfirmedJob](src/features/jobs/useConfirmedJob.js) manage saves and compare revisions.

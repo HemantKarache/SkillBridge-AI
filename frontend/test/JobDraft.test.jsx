@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -16,10 +16,12 @@ const stored = {
     { name: 'GraphQL', importance: 'PREFERRED', start: null, end: null },
   ],
 };
-let identity, csrf, suggest, read, confirm;
+const savedSkills = (...skills) => Response.json({ education: null, skills, profileRev: 1, skillRev: 1 });
+let identity, csrf, suggest, read, confirm, profile;
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+  profile = vi.fn(() => savedSkills('React.js', 'JS'));
   identity = vi.fn(() => Response.json({ studentId: 42 }));
   csrf = vi.fn(() => Response.json({ headerName: 'X-CSRF-TOKEN', token: 'test-token' }));
   suggest = vi.fn(() => Response.json({ skills: matches }));
@@ -34,6 +36,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', (path, options) => {
     if (path === '/api/session') return identity();
     if (path === '/api/csrf') return csrf();
+    if (path === '/api/me/profile') return profile(options);
     if (path === '/api/me/job') return (options.method === 'GET' ? read : confirm)(options);
     if (path === '/api/me/job/suggestions') return suggest(options);
     if (options.method === 'GET') return emptyOverview(path);
@@ -447,4 +450,138 @@ test('places focus on the result of a keyboard confirmation', async () => {
   const message = await screen.findByText('Requirements confirmed.');
   expect(message.closest('[role="status"]')).toHaveFocus();
   expect(confirm).toHaveBeenCalledOnce();
+});
+
+const matchButton = () => button('Preview skill match');
+const preview = () => screen.queryByRole('region', { name: 'Draft skill match' });
+
+test('compares a new posting on demand and updates required coverage without another read', async () => {
+  const user = await review();
+  change(category('React'), 'Required');
+  expect(screen.queryByText('Preview skill match')).toBeNull();
+  change(category('SQL'), 'Required');
+  change(missing(), 'JavaScript');
+  fireEvent.click(button('Add'));
+  change(category('JavaScript'), 'Required');
+  expect(profile).not.toHaveBeenCalled();
+  matchButton().focus();
+  await user.keyboard('{Enter}');
+  await screen.findByText('67%');
+  expect(matchButton()).toHaveAttribute('aria-expanded', 'true');
+  const result = within(preview());
+  expect(result.getByText('2 of 3 required skills matched')).toBeVisible();
+  expect(result.getByRole('list', { name: 'Missing from profile' })).toHaveTextContent('SQL');
+  const matched = within(result.getByRole('list', { name: 'Matched requirements' }));
+  expect(matched.getAllByRole('listitem').map((item) => item.textContent)).toEqual(['React', 'JavaScript']);
+  expect(result.queryByText(/Before edits/)).toBeNull();
+  change(category('SQL'), 'Preferred');
+  expect(result.getByText('100%')).toBeVisible();
+  expect(result.queryByText('SQL')).toBeNull();
+  expect(result.queryByText('Missing from profile')).toBeNull();
+  expect(profile).toHaveBeenCalledOnce();
+  expect(profile.mock.calls[0][0]).toMatchObject({ method: 'GET' });
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('compares with the original job, then discards the draft without saving', async () => {
+  await openSavedJob();
+  expect(screen.queryByText('Preview skill match')).toBeNull();
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(matchButton());
+  await screen.findByText('50%');
+  expect(within(preview()).getByText('Before edits · 1 of 1 (100%)')).toBeVisible();
+  fireEvent.click(button('Discard edits'));
+  expect(preview()).toBeNull();
+  expect(category('GraphQL')).toHaveValue('Preferred');
+  expect(confirmButton()).toBeDisabled();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(csrf).not.toHaveBeenCalled();
+});
+
+test('clears a score for an unfinished edit, a preferred-only job and on explicit confirmation', async () => {
+  await review();
+  change(category('React'), 'Preferred');
+  change(category('SQL'), 'Required');
+  fireEvent.click(matchButton());
+  await screen.findByText('0%');
+  expect(within(preview()).getByText('0 of 1 required skill matched')).toBeVisible();
+  change(missing(), 'Git');
+  expect(preview()).toBeNull();
+  change(missing(), '');
+  change(category('SQL'), 'Preferred');
+  expect(screen.queryByText('Preview skill match')).toBeNull();
+  expect(confirmButton()).toBeEnabled();
+  change(category('React'), 'Required');
+  fireEvent.click(matchButton());
+  await screen.findByText('100%');
+  fireEvent.click(confirmButton());
+  await screen.findByText('Requirements confirmed.');
+  expect(preview()).toBeNull();
+  expect(confirm).toHaveBeenCalledOnce();
+});
+
+test('keeps edits when preview fails and refreshes saved skills when the tab returns', async () => {
+  await openSavedJob();
+  profile.mockImplementationOnce(() => Response.json({ skills: 'private value' }));
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(matchButton());
+  await screen.findByText(/Couldn’t load your saved skills/);
+  expect(screen.queryByText(/private value/)).toBeNull();
+  expect(category('GraphQL')).toHaveValue('Required');
+  expect(confirmButton()).toBeEnabled();
+  fireEvent.click(button('Retry preview'));
+  await screen.findByText('50%');
+  profile.mockImplementationOnce(() => savedSkills('ReactJS', 'graphql'));
+  fireEvent.focus(window);
+  await screen.findByText('100%');
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('a late profile read cannot restore an old match after closing the preview', async () => {
+  await openSavedJob();
+  let finish;
+  profile.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(matchButton());
+  expect(screen.getByText('Checking saved skills…')).toBeVisible();
+  fireEvent.click(matchButton());
+  expect(profile.mock.calls[0][0].signal.aborted).toBe(true);
+  fireEvent.click(matchButton());
+  await screen.findByText('50%');
+  await act(async () => finish(savedSkills()));
+  expect(within(preview()).getByText('50%')).toBeVisible();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('does not show a different student’s skills if the account changes during preview', async () => {
+  await openSavedJob();
+  change(category('GraphQL'), 'Required');
+  identity.mockImplementation(() => Response.json({ studentId: 99 }));
+  read.mockImplementation(() => Response.json(empty));
+  fireEvent.click(matchButton());
+  expect(await description()).toHaveValue('');
+  expect(preview()).toBeNull();
+  expect(screen.queryByLabelText('Category for GraphQL')).toBeNull();
+  expect(confirm).not.toHaveBeenCalled();
+});
+
+test('waits for a profile save in progress and then compares with the saved skills', async () => {
+  let finish;
+  const writing = vi.fn(() => new Promise((resolve) => { finish = resolve; }));
+  profile.mockImplementation(({ method }) => method === 'PUT' ? writing() : savedSkills('React'));
+  await openSavedJob();
+  change(category('GraphQL'), 'Required');
+  fireEvent.click(screen.getByRole('link', { name: /^My profile/ }));
+  change(await screen.findByRole('textbox', { name: 'Skill name' }), 'GraphQL');
+  fireEvent.click(button('Save profile'));
+  await waitFor(() => expect(writing).toHaveBeenCalledOnce());
+  fireEvent.click(screen.getByRole('link', { name: /^Target job/ }));
+  fireEvent.click(matchButton());
+  expect(screen.getByText(/Waiting for your profile save/)).toBeVisible();
+  expect(profile).toHaveBeenCalledTimes(2);
+  profile.mockImplementation(() => savedSkills('React', 'GraphQL'));
+  await act(async () => finish(savedSkills('React', 'GraphQL')));
+  await screen.findByText('100%');
+  expect(profile).toHaveBeenCalledTimes(3);
+  expect(confirm).not.toHaveBeenCalled();
 });
