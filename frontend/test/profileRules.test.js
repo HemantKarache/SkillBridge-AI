@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { expect, test } from 'vitest';
-import { educationError, educationText, sameProfile, skillKey, updateSkill } from '../src/features/profile/profileRules.js';
+import { educationError, educationText, reviewSkillList, sameProfile, skillKey, updateSkill } from '../src/features/profile/profileRules.js';
 
 test('strips education like Java and counts supplementary characters once', () => {
   expect(educationText(' \t BE Computer Engineering\u2002')).toBe('BE Computer Engineering');
@@ -52,4 +52,31 @@ test('ignores order and outer education whitespace, but detects changed spelling
   const saved = { education: null, skills: ['Java', 'React'] };
   expect(sameProfile(saved, '  ', ['React', 'Java'])).toBe(true);
   expect(sameProfile(saved, '', ['Java', 'React.js'])).toBe(false);
+});
+
+test('reviews mixed lists against the draft, preserving order, spelling and punctuation', () => {
+  const skills = Object.freeze(['React.js']);
+  const text = ' ReactJS, JS;JavaScript\n- Spring Boot\t• springboot | C++ ,C#, CI/CD\r\n* Node.js\u2028Git';
+  expect(reviewSkillList(skills, text)).toEqual({
+    additions: ['JS', 'Spring Boot', 'C++', 'C#', 'CI/CD', 'Node.js', 'Git'], duplicates: 3,
+  });
+  expect(reviewSkillList([], '\t,•\n* \r\n - ; |')).toEqual({ additions: [], duplicates: 0 });
+});
+
+test('rejects a whole list on a bad entry and validates lengths by code point', () => {
+  const name = '🎓'.repeat(160);
+  expect(reviewSkillList([], name).additions).toEqual([name]);
+  for (const invalid of [name + 'x', 'ab\u0000cd', '\u200b', 'İ'.repeat(101)]) {
+    const result = reviewSkillList([], 'Java,\n' + invalid + ',SQL');
+    expect(result.error).toMatch(/skill 2/);
+    expect(result.additions).toBeUndefined();
+  }
+});
+
+test('counts distinct new skills toward the review limit and never truncates long input', () => {
+  const names = Array.from({ length: 100 }, (_, index) => 'Skill ' + index);
+  const list = ['Java', ...names, ...names].join(',');
+  expect(reviewSkillList(['Java'], list)).toEqual({ additions: names, duplicates: 101 });
+  expect(reviewSkillList([], list).error).toMatch(/100/);
+  expect(reviewSkillList([], 'SQL,'.repeat(10001)).error).toMatch(/shorter/);
 });

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -12,6 +12,8 @@ const rejected = (status, code) => Response.json({ code, message: 'private serve
 let identity, load, save, token;
 
 beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  HTMLDialogElement.prototype.close = function () { this.open = false; };
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
   identity = vi.fn(() => Response.json({ studentId: 51 }));
   load = vi.fn(() => Response.json(initial));
@@ -30,7 +32,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete HTMLDialogElement.prototype.showModal;
+  delete HTMLDialogElement.prototype.close;
+});
 
 function open(path = '/profile') {
   const user = userEvent.setup();
@@ -305,4 +311,117 @@ test('focuses the first invalid profile field on a server rejection', async () =
   await screen.findByText(/Enter a single line/);
   expect(field).toHaveFocus();
   expect(field).toHaveAccessibleDescription(/Enter a single line/);
+});
+
+test('reviews aliases, keeps deselections across edits and only saves selected skills on request', async () => {
+  const user = open();
+  await education();
+  await user.click(button('Paste skills'));
+  const field = screen.getByLabelText('Skill names');
+  expect(field).toHaveFocus();
+  expect(button('Add to draft')).toBeDisabled();
+  change(field, 'React, SQL; Java, JS, JavaScript, Spring Boot');
+  expect(screen.getByText('3 duplicates skipped.')).toBeInTheDocument();
+  await user.click(button('JS'));
+  change(field, 'React, SQL, JavaScript, Spring Boot');
+  expect(button('JavaScript')).toHaveAttribute('aria-pressed', 'false');
+  expect(screen.getByText('2 of 3 new skills selected')).toBeInTheDocument();
+  await user.click(button('Add to draft'));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(button('Paste skills')).toHaveFocus();
+  expect(button('Rename SQL')).toBeEnabled();
+  expect(screen.getByText(/2 skills added to your draft/)).toBeInTheDocument();
+  expect(token).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
+  await user.click(button('Save profile'));
+  await screen.findByText('Profile saved.');
+  expect(payload()).toEqual({ profileRev: 7, education: initial.education, skills: [...initial.skills, 'SQL', 'Spring Boot'] });
+  expect(save).toHaveBeenCalledTimes(1);
+});
+
+test('pasting into the single skill field opens a review and cancelling preserves earlier edits', async () => {
+  const user = open();
+  const field = await education();
+  change(field, 'My education draft');
+  await user.click(skill());
+  await user.paste('Git');
+  expect(skill()).toHaveValue('Git');
+  await user.click(button('Add'));
+  await user.paste('Git\nReactJS\nSQL');
+  expect(screen.getByLabelText('Skill names')).toHaveValue('Git\nReactJS\nSQL');
+  expect(screen.getByText('2 duplicates skipped.')).toBeInTheDocument();
+  submit();
+  expect(token).not.toHaveBeenCalled();
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+  expect(skill()).toHaveFocus();
+  expect(skill()).toHaveValue('');
+  expect(field).toHaveValue('My education draft');
+  expect(button('Rename Git')).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Rename SQL' })).toBeNull();
+  await user.click(button('Paste skills'));
+  expect(screen.getByLabelText('Skill names')).toHaveValue('');
+  await user.click(button('Cancel'));
+  expect(save).not.toHaveBeenCalled();
+});
+
+test('protects a pending name and keeps renaming separate from list review', async () => {
+  const user = open();
+  await education();
+  change(skill(), 'Git');
+  await user.click(button('Paste skills'));
+  expect(skill()).toHaveFocus();
+  await user.paste('SQL, Spring Boot');
+  expect(skill()).toHaveValue('Git');
+  expect(skill()).toHaveAccessibleDescription(/Add or clear/);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(button('Add'));
+  await user.click(button('Rename Java'));
+  expect(screen.queryByRole('button', { name: 'Paste skills' })).toBeNull();
+  expect(screen.getByLabelText('New skill name')).toHaveValue('Java');
+  expect(save).not.toHaveBeenCalled();
+});
+
+test('requires a valid selection that fits the profile and lets the student correct the list', async () => {
+  const skills = Array.from({ length: 99 }, (_, i) => 'Skill ' + i);
+  load.mockImplementation(() => Response.json({ ...initial, skills }));
+  const user = open();
+  await education();
+  await user.click(screen.getByText('Paste skills'));
+  const dialog = within(screen.getByRole('dialog'));
+  const field = dialog.getByLabelText('Skill names');
+  const add = dialog.getByRole('button', { name: 'Add to draft' });
+  change(field, 'Skill 0, Skill 1');
+  expect(dialog.getByText(/No new skills/)).toBeInTheDocument();
+  expect(add).toBeDisabled();
+  change(field, 'Git,' + 'x'.repeat(161));
+  expect(field).toBeInvalid();
+  expect(add).toBeDisabled();
+  change(field, 'Git, SQL');
+  expect(dialog.getByText(/Deselect 1/)).toBeInTheDocument();
+  expect(add).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'SQL' }));
+  expect(add).toBeEnabled();
+  await user.click(dialog.getByRole('button', { name: 'Git' }));
+  expect(add).toBeDisabled();
+  await user.click(dialog.getByRole('button', { name: 'Git' }));
+  await user.click(add);
+  expect(screen.getByText('100 / 100')).toBeInTheDocument();
+  await user.click(screen.getByText('Discard changes'));
+  expect(screen.getByText('99 / 100')).toBeInTheDocument();
+  expect(save).not.toHaveBeenCalled();
+});
+
+test('drops the private list on a session change during review', async () => {
+  const user = open();
+  await education();
+  await user.click(button('Paste skills'));
+  change(screen.getByLabelText('Skill names'), 'Git, Private draft');
+  identity.mockImplementation(() => Response.json({ studentId: 62 }));
+  load.mockImplementation(() => Response.json(empty));
+  fireEvent.focus(window);
+  await screen.findByText(/switched to another session/);
+  expect(await education()).toHaveValue('');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.body.innerHTML).not.toContain('Private draft');
+  expect(save).not.toHaveBeenCalled();
 });

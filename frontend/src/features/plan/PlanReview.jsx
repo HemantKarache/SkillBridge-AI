@@ -3,10 +3,10 @@ import { Check } from 'lucide-react';
 import { Link } from 'react-router';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
+import Dialog from '../../components/ui/Dialog.jsx';
 import GoalFields, { useToday } from '../profile/GoalFields.jsx';
 import { fieldMessages, goalErrors, goalPayload } from '../profile/goalRules.js';
 import { dateLabel, ProposedSchedule, scheduleSummary } from './Exercises.jsx';
-import PlanDialog from './PlanDialog.jsx';
 
 function PreviewIssue({ issue, hasPlan, reset, retry, conflict }) {
   const { code, blockedExercises = [] } = issue;
@@ -129,7 +129,7 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
   }
 
   return (
-    <PlanDialog title={plan ? 'Review schedule' : 'Preview study plan'} close={close} saving={saving} wide actions={
+    <Dialog className="plan-dialog" title={plan ? 'Review schedule' : 'Preview study plan'} close={close} saving={saving} wide actions={
       <>
         <span className="mr-auto hidden text-sm text-muted fields:block">
           {current?.code ? 'No changes have been saved.' : 'Confirm to save this goal and schedule together.'}
@@ -182,6 +182,6 @@ export default function PlanReview({ api, studentId, model, draftGoal, saving })
           )}
         </div>
       </div>
-    </PlanDialog>
+    </Dialog>
   );
 }

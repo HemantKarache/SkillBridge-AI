@@ -69,6 +69,15 @@ Use a local test account. **Save profile** updates education and skills together
 
 Education is optional and can contain up to 400 characters. You can save up to 100 skills of up to 160 characters each. The [matching rules](src/features/profile/profileRules.js) ignore case and recognise aliases such as `JS` and `JavaScript`. Renaming a skill to match an existing entry combines them and keeps the existing spelling.
 
+### Paste several skills
+
+1. In **My profile**, choose **Paste skills** or paste a list into the empty **Skill name** field. Finish any single skill or rename first.
+2. With `Java` and `React.js` already on your list, paste `Java, React, SQL, Spring Boot, JS, JavaScript`. Check that three duplicates are skipped and that `SQL`, `Spring Boot` and `JS` are selected. You can also separate names with line breaks, tabs, semicolons, bullets or vertical bars. Spaces inside a skill name stay intact.
+3. Select a name to leave it out. **Cancel** or Escape closes the review and keeps your earlier edits. Try again and choose **Add to draft**. Verify that **Discard changes** restores the saved list.
+4. Repeat with skills you have and choose **Save profile**. Reload and check the saved names. Only a saved profile changes the coverage shown under **Skill gaps**.
+
+The review runs in the browser and accepts up to 100 distinct new skills at a time. Correct invalid names or deselect extras to keep the profile within its 100-skill limit. The pasted text stays in the dialog. Saving sends the profile fields with the final skill list.
+
 ### Check two tabs
 
 Open the same saved profile in two tabs. Edit both, save in the first tab, then try to save in the second. The [profile API](../docs/SkillBridge-AI-Backend-Setup.md#student-profile-api) rejects an older `profileRev` with HTTP 409. Choose **Review latest version** to compare the saved profile with your draft.
@@ -320,7 +329,7 @@ Run `npm test` from `frontend/` for the whole suite. For the guest weekly planne
 - [Skill comparison tests](test/SkillComparison.test.jsx) cover scoring displays, empty states, sample links, drafts, pending saves, retries, late responses and account changes.
 - [Target job tests](test/JobDraft.test.jsx) cover input, highlights, manual review, draft coverage, copying, navigation, authentication changes, confirmation, reload and conflict recovery.
 - [Study goal tests](test/StudyGoal.test.jsx) cover loading, editing, account changes, conflicting saves and recovery. [Calendar and input tests](test/goalRules.test.js) check local dates, time zones, leap days and input limits.
-- [Profile tests](test/Profile.test.jsx) cover editing, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
+- [Profile tests](test/Profile.test.jsx) cover editing, list review, retries, competing saves, session changes and cancelled reads. [Rule tests](test/profileRules.test.js) check aliases, limits and Unicode text.
 - [Session tests](test/session.test.jsx) cover sign-in, restoring a session, the sign-out redirect, Back and guest navigation, stale requests, account changes and recovery from lost responses.
 - [Registration form tests](test/Register.test.jsx) use the real client with mocked HTTP responses to check submission, focus, errors, recovery and navigation. [Input tests](test/registration.test.js) cover email and password boundaries.
 - [API client tests](test/apiClient.test.js) exercise request formats, session changes, cancellation and errors with mocked fetch responses.
@@ -340,7 +349,7 @@ The tests run without Spring Boot or MySQL. For responsive styling and real brow
 - [PersonalPlan](src/features/plan/PersonalPlan.jsx) shows the approved schedule. [PlanReview](src/features/plan/PlanReview.jsx) keeps proposed edits separate. [usePlan](src/features/plan/usePlan.js) loads the latest saved plan after writes.
 - [Workspace pages](src/features/preview/WorkspacePages.jsx) display the fixed example. For guests, **Try this study goal** sets the draft first, then calls `useNavigate`’s navigation function to open My profile.
 - [JobDraft](src/features/jobs/JobDraft.jsx) sends the posting and highlights suggestions. [SkillReview](src/features/jobs/SkillReview.jsx) lets students correct, classify and copy the list. [JobConfirmation](src/features/jobs/JobConfirmation.jsx) and [useConfirmedJob](src/features/jobs/useConfirmedJob.js) manage saves and compare revisions.
-- [ProfileEditor](src/features/profile/ProfileEditor.jsx) handles the form and compares conflicting versions. [useStudentProfile](src/features/profile/useStudentProfile.js) loads the signed-in profile on demand and manages the draft and saved revision.
+- [ProfileEditor](src/features/profile/ProfileEditor.jsx) handles the form and compares conflicting versions. [SkillListDialog](src/features/profile/SkillListDialog.jsx) previews pasted names before adding them to the draft. [useStudentProfile](src/features/profile/useStudentProfile.js) loads the signed-in profile on demand and manages the draft and saved revision.
 - [StudyGoal](src/features/profile/StudyGoal.jsx) edits the target role, deadline, time zone and time budget. [useStudyGoal](src/features/profile/useStudyGoal.js) and the profile editor share [useSavedEditor](src/features/profile/useSavedEditor.js) but keep independent drafts and revisions.
 - [StudyWeek](src/features/profile/StudyWeek.jsx) receives the draft and reports edits to its parent. It passes the validated minutes to `WeekTotal` as a prop. The total is calculated during rendering.
 - [studyTime.js](src/features/profile/studyTime.js) handles input validation, durations and copy text.

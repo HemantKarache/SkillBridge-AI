@@ -9,13 +9,6 @@
     }
     .goal-banner.saved-plan .goal-meta { @apply mb-3; }
   }
-  html:has(.plan-dialog[open]) { overflow: hidden; }
-  .plan-dialog {
-    @apply m-auto w-[calc(100%-1rem)] rounded-2xl bg-surface text-ink shadow-xl card:w-[calc(100%-3rem)];
-    max-height: calc(100dvh - 1.5rem);
-  }
-  .plan-dialog[open] { @apply flex flex-col; }
-  .plan-dialog::backdrop { background-color: rgb(22 35 64 / 48%); }
   .plan-dialog .field-label { @apply mt-3.5; }
   .plan-dialog fieldset > .field-label:first-child { @apply mt-0; }
   .plan-dialog input[type="date"] { min-height: 3rem; appearance: none; }
