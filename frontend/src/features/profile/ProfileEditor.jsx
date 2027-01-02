@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef } from 'react';
-import { Check, CircleCheck, LoaderCircle, Pencil, Plus, Save, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Check, CircleCheck, ClipboardList, LoaderCircle, Pencil, Plus, Save, X } from 'lucide-react';
 import Alert from '../../components/ui/Alert.jsx';
 import Button from '../../components/ui/Button.jsx';
 import useEditorFocus from '../../components/ui/useEditorFocus.js';
 import TextField from '../../components/ui/TextField.jsx';
-import { educationError, educationText, sameProfile, skillText, updateSkill } from './profileRules.js';
+import SkillListDialog from './SkillListDialog.jsx';
+import { educationError, educationText, sameProfile, skillSeparator, skillText, updateSkill } from './profileRules.js';
 
 function ReviewChanges({ profile }) {
   const { state, edit, useLatest, keepDraft } = profile;
@@ -66,11 +67,29 @@ export default function ProfileEditor({ profile }) {
   const educationField = useRef(null);
   const skillField = useRef(null);
   const renaming = editing !== null;
+  const [pasted, setPasted] = useState(null);
   const busy = phase === 'saving';
 
   useLayoutEffect(() => {
     if (renaming && document.activeElement === skillField.current) skillField.current.select();
   }, [renaming]);
+
+  function openList(text) {
+    if (skillText(input)) {
+      edit({ errors: { skill: 'Add or clear the skill you typed before pasting a list.' } });
+      skillField.current.focus();
+      return;
+    }
+    setPasted(text);
+  }
+
+  function addList(selected) {
+    edit({
+      skills: [...skills, ...selected], input: '',
+      note: selected.length === 1 ? '1 skill added to your draft.' : selected.length + ' skills added to your draft.',
+    });
+    setPasted(null);
+  }
 
   function addSkill() {
     const result = updateSkill(skills, input, editing);
@@ -100,7 +119,7 @@ export default function ProfileEditor({ profile }) {
 
   function submit(event) {
     event.preventDefault();
-    if (phase !== 'ready' || !dirty) return;
+    if (phase !== 'ready' || !dirty || pasted !== null) return;
     const problem = educationError(education);
     const result = renaming || skillText(input) ? updateSkill(skills, input, editing) : { skills };
     if (problem || result.error) {
@@ -137,8 +156,15 @@ export default function ProfileEditor({ profile }) {
               {[...educationText(education)].length} / 400 characters
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-bold text-label">Your skills</h3>
-              <span className="time-tag">{skills.length} / 100</span>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-label">Your skills</h3>
+                <span className="time-tag">{skills.length} / 100</span>
+              </div>
+              {!renaming && (
+                <button type="button" className="text-link cursor-pointer text-sm" aria-haspopup="dialog" onClick={() => openList('')}>
+                  <ClipboardList size={16} aria-hidden="true" /> Paste skills
+                </button>
+              )}
             </div>
             {skills.length > 0 && <SkillList skills={skills} editing={editing} onRename={rename} onRemove={remove} />}
             <div className="mt-3 flex items-start gap-2">
@@ -148,6 +174,12 @@ export default function ProfileEditor({ profile }) {
                   value={input} placeholder="e.g. Java" error={errors.skill}
                   aria-describedby="skill-help"
                   onChange={(event) => edit({ input: event.target.value })}
+                  onPaste={(event) => {
+                    const text = event.clipboardData.getData('text/plain');
+                    if (renaming || !skillSeparator.test(text)) return;
+                    event.preventDefault();
+                    openList(text);
+                  }}
                   onKeyDown={(event) => {
                     if (event.nativeEvent.isComposing) return;
                     if (event.key === 'Enter') {
@@ -187,6 +219,9 @@ export default function ProfileEditor({ profile }) {
             </div>
           ) : <ReviewChanges profile={profile} />}
         </form>
+      )}
+      {pasted !== null && phase === 'ready' && (
+        <SkillListDialog skills={skills} initialText={pasted} add={addList} close={() => setPasted(null)} />
       )}
     </section>
   );

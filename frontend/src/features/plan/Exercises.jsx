@@ -1,7 +1,7 @@
 import { ChevronRight, CircleCheck, CodeXml, ListTodo, Terminal } from 'lucide-react';
 import { Link } from 'react-router';
 import Button from '../../components/ui/Button.jsx';
-import PlanDialog from './PlanDialog.jsx';
+import Dialog from '../../components/ui/Dialog.jsx';
 
 const dates = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
@@ -141,7 +141,7 @@ export function ExerciseDialog({ dialog, plan, open, close, save, saving }) {
   const { task, done, reason } = dialog;
   const needs = pending(plan).filter((item) => task.prerequisites.includes(item.taskId));
   return (
-    <PlanDialog title={task.title} saving={saving} close={close} actions={
+    <Dialog title={task.title} saving={saving} close={close} actions={
       <>
         <Button variant="secondary" className="w-auto px-4" disabled={saving} onClick={close}>Close exercise</Button>
         {!done && !needs.length && (
@@ -166,7 +166,7 @@ export function ExerciseDialog({ dialog, plan, open, close, save, saving }) {
             onClick={() => open({ task: item })}>{item.title}<ChevronRight size={16} aria-hidden="true" /></button>)}
         </div>
       ) : <p className="mt-4 text-sm text-muted">Marking this complete records {task.minutes} minutes today. It won’t add a skill to your profile.</p>)}
-    </PlanDialog>
+    </Dialog>
   );
 }
 

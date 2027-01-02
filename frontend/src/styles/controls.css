@@ -1,4 +1,12 @@
 @layer components {
+  html:has(.app-dialog[open]) { overflow: hidden; }
+  .app-dialog {
+    @apply m-auto w-[calc(100%-1rem)] rounded-2xl bg-surface text-ink shadow-xl card:w-[calc(100%-3rem)];
+    max-height: calc(100dvh - 1.5rem);
+  }
+  .app-dialog[open] { @apply flex flex-col; }
+  .app-dialog::backdrop { background-color: rgb(22 35 64 / 48%); }
+
   .goal-dates { @apply min-[551px]:grid-cols-[minmax(168px,1fr)_minmax(0,1.1fr)]; }
 
   .field-label {
